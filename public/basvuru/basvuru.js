@@ -872,6 +872,10 @@
 
   /* ------------------------------------------------------------ gönderim */
   function submit() {
+    if (cfg.acceptingApplications === false) {
+      toast('Online başvuru sistemi şu anda kurulum aşamasındadır. Lütfen proje@berliner.com.tr adresine yazın veya +90 312 418 70 70 numarasını arayın.', 'err');
+      return;
+    }
     // Tüm adımları tekrar doğrula
     for (var i = 0; i < STEPS.length; i++) {
       if (stepErrors(i).length) {
@@ -1046,7 +1050,7 @@
     var onScroll = function () { pw.classList.toggle('stuck', pw.getBoundingClientRect().top <= 0 && window.scrollY > 40); };
     window.addEventListener('scroll', onScroll, { passive: true });
 
-    fetch('/api/config').then(function (r) { return r.json(); }).then(function (c) { cfg = c; $('#homeBtn').href = c.homeUrl || '/'; }).catch(function () { /* varsayılanlar */ });
+    fetch('/api/config').then(function (r) { return r.json(); }).then(function (c) { cfg = c; $('#homeBtn').href = c.homeUrl || '/'; if (c.acceptingApplications === false) $('#closedNote').hidden = false; }).catch(function () { /* varsayılanlar */ });
 
     if (!reduceMotion) document.body.classList.add('intro');
     goTo(state.step, { initial: true });

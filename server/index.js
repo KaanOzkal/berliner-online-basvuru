@@ -81,7 +81,8 @@ function cleanup() {
   }
 }
 cleanup();
-setInterval(cleanup, 60 * 60 * 1000).unref();
+if (!process.env.VERCEL) setInterval(cleanup, 60 * 60 * 1000).unref();
+if (!config.acceptingApplications) console.warn('⚠  Kalıcı depolama yok: başvuru alımı KAPALI (form görüntülenir, gönderim reddedilir).');
 
 if (require.main === module) {
   app.listen(config.port, () => {

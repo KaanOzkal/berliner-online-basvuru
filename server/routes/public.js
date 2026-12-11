@@ -26,6 +26,7 @@ router.get('/config', (req, res) => {
   res.json({
     homeUrl: config.homeUrl,
     turnstileSiteKey: config.turnstile.siteKey || null,
+    acceptingApplications: config.acceptingApplications,
     maxUploadBytes: config.upload.maxBytes
   });
 });
@@ -38,7 +39,13 @@ const upload = multer({
 
 const FILE_FIELDS = schema.allFields().filter((f) => f.type === 'files' || f.type === 'signature').map((f) => f.key);
 
-router.post('/uploads', uploadLimiter, (req, res) => {
+const CLOSED_MSG = 'Online başvuru sistemi şu anda kurulum aşamasındadır. Başvurunuz için lütfen proje@berliner.com.tr adresine yazın veya +90 312 418 70 70 numaralı telefonu arayın.';
+function requireOpen(req, res, next) {
+  if (!config.acceptingApplications) return res.status(503).json({ error: CLOSED_MSG });
+  next();
+}
+
+router.post('/uploads', requireOpen, uploadLimiter, (req, res) => {
   upload.single('file')(req, res, (err) => {
     if (err) {
       if (err.code === 'LIMIT_FILE_SIZE') return res.status(413).json({ error: 'Dosya 10 MB sınırını aşıyor.' });
@@ -95,7 +102,7 @@ function nextApplicationNo() {
 
 const tempTtlMs = config.upload.tempTtlHours * 3600 * 1000;
 
-router.post('/applications', submitLimiter, express.json({ limit: '200kb' }), async (req, res) => {
+router.post('/applications', requireOpen, submitLimiter, express.json({ limit: '200kb' }), async (req, res) => {
   const body = req.body || {};
 
   // Bot koruması 1: honeypot (insanlar bu alanı görmez)
