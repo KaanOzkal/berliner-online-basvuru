@@ -30,6 +30,8 @@ npm run create-admin -- --email ad@berliner.com.tr                # mevcut kulla
 npm run create-admin -- --email ad@berliner.com.tr --deactivate   # erişimi kapatır
 ```
 
+Komut satırına erişilemeyen ortamlarda (Vercel, Render ücretsiz plan) `ADMIN_EMAIL`, `ADMIN_PASSWORD` (en az 10 karakter) ve isteğe bağlı `ADMIN_NAME` ortam değişkenlerini girin. Uygulama her açılışta bu hesabı oluşturur, şifre değiştiyse günceller.
+
 ### Test
 
 ```bash

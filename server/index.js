@@ -62,6 +62,33 @@ app.use((err, req, res, next) => {
   res.status(500).send('Beklenmeyen bir hata oluştu.');
 });
 
+/* ----------------------------------------------------------- ortam değişkeninden admin */
+// ADMIN_EMAIL + (ADMIN_PASSWORD veya ADMIN_PASSWORD_HASH) verilirse, açılışta bu hesap oluşturulur / güncellenir.
+// Komut satırı olmayan ortamlar (Vercel, Render ücretsiz plan) için gereklidir.
+function ensureEnvAdmin() {
+  const email = String(process.env.ADMIN_EMAIL || '').trim();
+  const plain = process.env.ADMIN_PASSWORD || '';
+  const hashEnv = process.env.ADMIN_PASSWORD_HASH || '';
+  if (!email || (!plain && !hashEnv)) return;
+  if (plain && plain.length < 10) { console.warn('⚠  ADMIN_PASSWORD en az 10 karakter olmalı; ortam değişkeninden admin oluşturulmadı.'); return; }
+  if (hashEnv && !/^\$2[aby]\$\d{2}\$/.test(hashEnv)) { console.warn('⚠  ADMIN_PASSWORD_HASH geçerli bir bcrypt özeti değil.'); return; }
+  const name = String(process.env.ADMIN_NAME || 'Yönetici').trim();
+  const bcrypt = require('bcryptjs');
+  const existing = db.prepare('SELECT * FROM admin_users WHERE email = ?').get(email);
+  if (existing) {
+    const same = hashEnv ? existing.password_hash === hashEnv : bcrypt.compareSync(plain, existing.password_hash);
+    if (!same) {
+      db.prepare('UPDATE admin_users SET password_hash = ?, name = ?, is_active = 1 WHERE id = ?').run(hashEnv || auth.hashPassword(plain), name, existing.id);
+      db.prepare('DELETE FROM admin_sessions WHERE user_id = ?').run(existing.id);
+    } else if (!existing.is_active || existing.name !== name) {
+      db.prepare('UPDATE admin_users SET is_active = 1, name = ? WHERE id = ?').run(name, existing.id);
+    }
+  } else {
+    db.prepare('INSERT INTO admin_users (name, email, password_hash) VALUES (?,?,?)').run(name, email, hashEnv || auth.hashPassword(plain));
+  }
+}
+try { ensureEnvAdmin(); } catch (e) { console.error('[admin]', e.message); }
+
 /* ----------------------------------------------------------- bakım işleri */
 function cleanup() {
   try {
