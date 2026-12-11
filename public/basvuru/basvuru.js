@@ -1050,7 +1050,7 @@
     var onScroll = function () { pw.classList.toggle('stuck', pw.getBoundingClientRect().top <= 0 && window.scrollY > 40); };
     window.addEventListener('scroll', onScroll, { passive: true });
 
-    fetch('/api/config').then(function (r) { return r.json(); }).then(function (c) { cfg = c; $('#homeBtn').href = c.homeUrl || '/'; if (c.acceptingApplications === false) $('#closedNote').hidden = false; }).catch(function () { /* varsayılanlar */ });
+    fetch('/api/config').then(function (r) { return r.json(); }).then(function (c) { cfg = c; $('#homeBtn').href = c.homeUrl || '/'; }).catch(function () { /* varsayılanlar */ });
 
     if (!reduceMotion) document.body.classList.add('intro');
     goTo(state.step, { initial: true });
