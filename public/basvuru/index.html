@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Ön Başvuru Formu • Lojistik Meslekleri Projesi | BERLINER</title>
+  <meta name="description" content="BERLINER Lojistik Meslekleri Projesi – Ağır Vasıta Şoförlüğü için Almanya online ön başvuru formu.">
+  <meta name="theme-color" content="#17191f">
+  <link rel="icon" href="/assets/logo-emblem.png">
+  <link rel="preload" href="/assets/fonts/plus-jakarta-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/assets/css/base.css">
+  <link rel="stylesheet" href="/basvuru/basvuru.css">
+</head>
+<body>
+  <div class="flag-rail" aria-hidden="true"><i></i><i></i><i></i></div>
+
+  <main class="page" id="app">
+    <!-- ÜST ALAN -->
+    <header class="hero" id="hero">
+      <div class="hero-bg" aria-hidden="true"><img src="/assets/logo-emblem.png" alt=""></div>
+      <div class="hero-main">
+        <a class="logo-pill" href="https://www.berliner.com.tr" aria-label="BERLINER ana sayfa">
+          <img src="/assets/logo-wordmark.png" alt="BERLINER – translation, education, immigration" width="532" height="160">
+        </a>
+        <span class="tag">Lojistik Meslekleri Projesi</span>
+        <h1>Ön Başvuru Formu</h1>
+        <p class="tagline">A’dan Z’ye Güvenli Almanya Yolu <span>•</span> Ağır Vasıta Şoförlüğü</p>
+      </div>
+      <ul class="hero-stats">
+        <li><span class="hs-ico" data-icon="clock"></span><b>~10 dk</b><small>Doldurma süresi</small></li>
+        <li><span class="hs-ico" data-icon="list"></span><b>7 adım</b><small>Kısa bölümler</small></li>
+        <li><span class="hs-ico" data-icon="shield"></span><b>KVKK</b><small>Verileriniz korunur</small></li>
+      </ul>
+      <div class="hero-bar" aria-hidden="true"></div>
+    </header>
+
+    <!-- FORM -->
+    <section class="wizard" id="wizard" aria-live="polite">
+      <div class="progress-wrap" id="progressWrap">
+        <div class="progress-head">
+          <p class="progress-label"><span id="stepCounter">Adım 1 / 8</span> — <b id="stepName">Kişisel Bilgiler</b></p>
+          <p class="progress-pct" id="progressPct">0%</p>
+        </div>
+        <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+        <ol class="stepper" id="stepper"></ol>
+      </div>
+
+      <div class="draft-note" id="draftNote" hidden>
+        <span data-icon="refresh"></span>
+        <p>Daha önce başladığınız başvuru geri yüklendi. Kaldığınız yerden devam edebilirsiniz.</p>
+        <button type="button" class="btn btn-xs btn-ghost" id="draftReset">Baştan başla</button>
+      </div>
+
+      <form id="form" novalidate autocomplete="on">
+        <!-- bot tuzağı: insanlar görmez -->
+        <div class="hp" aria-hidden="true">
+          <label>Web siteniz <input type="text" name="website" id="hp" tabindex="-1" autocomplete="off"></label>
+        </div>
+        <div class="steps" id="steps"></div>
+
+        <nav class="form-nav" id="formNav">
+          <button type="button" class="btn btn-ghost" id="prevBtn"><span data-icon="arrow-left" data-cls="ico-l"></span>Geri</button>
+          <p class="autosave" id="autosave"><span data-icon="check"></span><span>Bilgileriniz bu cihazda saklanıyor</span></p>
+          <button type="button" class="btn btn-primary" id="nextBtn"><span class="lbl">Devam Et</span><span data-icon="arrow-right" data-cls="ico-r"></span><span class="spinner"></span></button>
+        </nav>
+      </form>
+    </section>
+
+    <!-- BAŞARI EKRANI -->
+    <section class="success" id="success" hidden tabindex="-1">
+      <div class="success-card">
+        <div class="success-anim" aria-hidden="true">
+          <svg viewBox="0 0 120 120" class="check-svg">
+            <circle class="c-bg" cx="60" cy="60" r="54"/>
+            <circle class="c-ring" cx="60" cy="60" r="54"/>
+            <path class="c-check" d="M38 62 L53 77 L83 45"/>
+          </svg>
+          <div class="confetti" id="confetti"></div>
+        </div>
+        <h2>Başvurunuz alındı!</h2>
+        <p class="success-lead">Ön başvurunuz başarıyla kaydedildi ve uzman ekibimize iletildi.</p>
+        <div class="app-no">
+          <small>Başvuru numaranız</small>
+          <strong id="appNo">—</strong>
+          <button type="button" class="btn btn-xs btn-soft" id="copyNo">Kopyala</button>
+        </div>
+        <p class="app-no-hint">Bu numarayı not alın. Bizimle iletişime geçtiğinizde başvurunuz bu numarayla bulunur.</p>
+        <div class="next-steps">
+          <h3>Sonraki adımlar</h3>
+          <ol>
+            <li><span>1</span><div><b>Ön değerlendirme</b><p>Ekibimiz bilgilerinizi ve tercihlerinizi inceler.</p></div></li>
+            <li><span>2</span><div><b>Size özel teklif</b><p>Ön değerlendirme sonrası size özel teklif hazırlanır ve sizinle iletişime geçilir.</p></div></li>
+            <li><span>3</span><div><b>Sözleşme</b><p>Sözleşme örneği talep ettiyseniz, tercihlerinize göre hazırlanarak tarafınıza iletilir.</p></div></li>
+          </ol>
+        </div>
+        <p class="contact-line">Sorularınız için: <a href="mailto:proje@berliner.com.tr">proje@berliner.com.tr</a> • <a href="tel:+903124187070">+90 312 418 70 70</a></p>
+        <a class="btn btn-dark" id="homeBtn" href="https://www.berliner.com.tr"><span data-icon="home"></span>Ana sayfaya dön</a>
+      </div>
+    </section>
+
+    <footer class="foot">
+      <span>BERLINER Tercüme &amp; Danışmanlık</span><i>•</i>
+      <a href="mailto:proje@berliner.com.tr">proje@berliner.com.tr</a><i>•</i>
+      <a href="tel:+903124187070">+90 312 418 70 70</a><i>•</i>
+      <a href="https://www.berliner.com.tr">www.berliner.com.tr</a><i>•</i>
+      <a href="/kvkk" target="_blank" rel="noopener">KVKK Aydınlatma Metni</a>
+    </footer>
+  </main>
+
+  <div class="toast-wrap" id="toasts" role="status" aria-live="polite"></div>
+
+  <script src="/assets/js/icons.js"></script>
+  <script src="/shared/form-schema.js"></script>
+  <script src="/basvuru/basvuru.js"></script>
+</body>
+</html>

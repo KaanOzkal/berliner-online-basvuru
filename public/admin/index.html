@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Admin Paneli | BERLINER</title>
+  <link rel="icon" href="/assets/logo-emblem.png">
+  <link rel="stylesheet" href="/assets/css/base.css">
+  <link rel="stylesheet" href="/admin/admin.css">
+</head>
+<body>
+  <!-- GİRİŞ -->
+  <div class="login" id="login" hidden>
+    <form class="login-card" id="loginForm" novalidate>
+      <img class="login-logo" src="/assets/logo-wordmark.png" alt="BERLINER">
+      <h1>Admin Paneli</h1>
+      <p class="login-sub">Devam etmek için giriş yapın</p>
+      <label class="a-field"><span>E-posta</span><input type="email" name="email" autocomplete="username" required></label>
+      <label class="a-field"><span>Şifre</span><input type="password" name="password" autocomplete="current-password" required></label>
+      <p class="login-err" id="loginErr" hidden></p>
+      <button class="btn btn-primary" type="submit" id="loginBtn"><span class="lbl">Giriş yap</span><span class="spinner"></span></button>
+      <p class="login-foot"><span data-icon="lock"></span>Yalnızca yetkili personel içindir. Erişimler kayıt altındadır.</p>
+    </form>
+  </div>
+
+  <!-- PANEL -->
+  <div class="shell" id="shell" hidden>
+    <aside class="side">
+      <a class="side-logo" href="#/"><img src="/assets/logo-emblem.png" alt=""><span>BERLINER<small>Admin Paneli</small></span></a>
+      <nav class="side-nav">
+        <p class="side-cap">Modüller</p>
+        <a href="#/" class="on"><span data-icon="inbox"></span>Online Başvurular<b class="nav-count" id="navNew" hidden></b></a>
+      </nav>
+      <div class="side-user">
+        <div class="avatar" id="avatar">–</div>
+        <div class="u-meta"><b id="userName">–</b><small id="userMail">–</small></div>
+        <button class="btn btn-icon btn-xs side-out" id="logoutBtn" title="Çıkış yap" aria-label="Çıkış yap"><span data-icon="logout"></span></button>
+      </div>
+    </aside>
+    <main class="main" id="main"></main>
+  </div>
+
+  <div class="toast-wrap" id="toasts" role="status" aria-live="polite"></div>
+
+  <script src="/assets/js/icons.js"></script>
+  <script src="/shared/form-schema.js"></script>
+  <script src="/admin/admin.js"></script>
+</body>
+</html>

@@ -1,0 +1,100 @@
+# BERLINER – Online Ön Başvuru Sistemi
+
+Lojistik Meslekleri Projesi (Ağır Vasıta Şoförlüğü) için PDF ön başvuru formunun web sürümü ve başvuruların yönetildiği admin paneli.
+
+- **Başvuru formu:** `/basvuru` – 7 adım + son kontrol, anlık doğrulama, taslak saklama, dosya yükleme, dijital/ıslak imza
+- **Admin paneli:** `/admin` – Online Başvurular: liste, arama, durum/tarih filtresi, detay, belgeler, durum yönetimi, iç notlar, geçmiş
+- **KVKK aydınlatma metni:** `/kvkk`
+
+## Teknolojiler
+
+Node.js 20+ · Express 5 · SQLite (better-sqlite3) · Derleme adımı olmayan HTML/CSS/JavaScript. Ek bir veritabanı sunucusu gerekmez.
+
+## Kurulum
+
+```bash
+npm install
+cp .env.example .env          # Windows: copy .env.example .env
+npm run create-admin          # ilk admin kullanıcısını oluşturur (e-posta, ad, şifre sorar)
+npm start                     # http://localhost:3000/basvuru
+```
+
+Geliştirme için `npm run dev` dosyalar değiştikçe sunucuyu yeniden başlatır. Yerelde HTTP ile denerken `.env` içinde `NODE_ENV=development` kullanın; aksi hâlde admin çerezi yalnızca HTTPS'te çalışır.
+
+### Admin kullanıcıları
+
+```bash
+npm run create-admin                                              # etkileşimli
+npm run create-admin -- --email ad@berliner.com.tr --name "Ad Soyad" --password "EnAz10Karakter"
+npm run create-admin -- --email ad@berliner.com.tr                # mevcut kullanıcının şifresini değiştirir
+npm run create-admin -- --email ad@berliner.com.tr --deactivate   # erişimi kapatır
+```
+
+### Test
+
+```bash
+npm test
+```
+
+Uçtan uca API testleri geçici bir veritabanıyla çalışır: dosya güvenliği, doğrulama, mükerrer gönderim, admin yetkisi, durum/not/belge işlemleri.
+
+## Yayına alma
+
+1. Sunucuda Node.js 20+ kurulu olmalı. `npm ci --omit=dev`, ardından `.env` dosyasını oluşturun (`NODE_ENV=production`, `PUBLIC_URL`, `HOME_URL`).
+2. Uygulamayı kalıcı çalıştırın, örneğin `pm2 start server/index.js --name berliner-basvuru`.
+3. Önüne HTTPS'li bir nginx koyun ve `.env` içinde `TRUST_PROXY=1` yapın. nginx'te `client_max_body_size 12m;` ayarlayın.
+4. **Yedekleme:** `data/` (veritabanı) ve `storage/` (belgeler) klasörlerini düzenli yedekleyin. Bu klasörler kişisel veri içerir, GitHub'a yüklenmez (`.gitignore`).
+5. Mevcut web sitesinden bağlantı: ana sitedeki "Online Başvuru" butonunu `https://<alan-adı>/basvuru` adresine yönlendirin.
+
+## Proje yapısı
+
+```
+shared/form-schema.js     PDF'deki tüm alanların TEK kaynağı (form, sunucu doğrulaması ve admin paneli bunu kullanır)
+server/
+  index.js                Express uygulaması, güvenlik başlıkları, statik sayfalar, bakım işleri
+  config.js               .env ayarları
+  db.js                   SQLite şeması ve sürüm geçişleri
+  routes/public.js        /api/uploads, /api/applications, /api/config
+  routes/admin.js         /api/admin/* (giriş, liste, detay, durum, not, belge)
+  lib/                    doğrulama, oturum/yetki, dosya güvenliği
+public/
+  basvuru/                başvuru formu
+  admin/                  admin paneli
+  kvkk/                   aydınlatma metni
+  assets/                 logo, yazı tipi, ortak CSS/JS
+scripts/create-admin.js   admin kullanıcı yönetimi
+tests/api.test.js         uçtan uca testler
+data/  storage/           veritabanı ve yüklenen belgeler (git dışı)
+```
+
+### Veritabanı tabloları
+
+| Tablo | İçerik |
+|---|---|
+| `applications` | Başvuru: numara (`BRL-YYYY-NNNNN`), durum, listeleme alanları, tüm form verisi (JSON), fiyat anlık görüntüsü, KVKK onay zamanı/sürümü, IP |
+| `application_files` | Başvuruya bağlı belgeler ve imza |
+| `application_notes` | Personelin iç notları |
+| `application_history` | Oluşturma, durum değişiklikleri, notlar, belge görüntüleme/indirme kayıtları |
+| `upload_tokens` | Gönderimden önce yüklenen geçici dosyalar (24 saat sonra silinir) |
+| `admin_users`, `admin_sessions` | Admin hesapları ve oturumları |
+
+Form alanı eklemek veya değiştirmek için yalnızca `shared/form-schema.js` dosyasını düzenleyin. Veriler JSON olarak saklandığı için veritabanı değişikliği gerekmez.
+
+## Güvenlik
+
+- Yüklenen dosyaların türü uzantıya göre değil, içeriğe (magic bytes) bakılarak kontrol edilir. JPG, PNG, WEBP, HEIC ve PDF kabul edilir; JavaScript içeren PDF'ler reddedilir. Sınır dosya başına 10 MB'tır.
+- Belgeler web kökünün dışında saklanır ve rastgele adlar alır. Yalnızca oturum açmış admin kullanıcıları API üzerinden açabilir; her görüntüleme ve indirme geçmişe kaydedilir.
+- Şifreler bcrypt ile saklanır. Oturum çerezi httpOnly ve SameSite=strict'tir, production'da yalnızca HTTPS ile gönderilir. Durum değiştiren isteklerde ek CSRF kontrolü yapılır ve giriş denemeleri hız sınırına tabidir.
+- Sunucu her alanı şemaya göre yeniden doğrular. Şemada olmayan alanlar atılır, gizli koşullu alanlar temizlenir.
+- Bot koruması: görünmez tuzak alan, en kısa doldurma süresi, IP başına hız sınırı ve isteğe bağlı Cloudflare Turnstile.
+- Mükerrer kayıt önleme: her taslağın tek bir gönderim anahtarı vardır, aynı başvuru iki kez kaydedilmez. Aynı e-posta veya telefonla 10 dakika içinde ikinci başvuru da engellenir.
+- Başarı ekranı ancak başvuru veritabanına kaydedildikten sonra gösterilir. Gönderim başarısız olursa bilgiler cihazda kalır ve kullanıcıya açıklayıcı bir mesaj gösterilir.
+- Helmet güvenlik başlıkları (CSP vb.) kullanılır. Admin sayfaları arama motorlarına kapalıdır ve önbelleğe alınmaz.
+
+## PDF'e göre bilinçli farklar
+
+- **Belge yükleme (isteğe bağlı):** PDF'de bulunmuyor. Onay & İmza adımına eklendi; kaldırmak için şemadaki `belgeler` satırını silmeniz yeterli.
+- **B4 "Diğer ise belirtiniz":** PDF'de bu alan yok; B8 ve B10'daki düzene uyulsun diye eklendi.
+- **Zorunlu alanlar:** PDF'de işaretli değil. Şu alanlar zorunlu yapıldı: A1, A2 (doğum tarihi), A7, A8, A9, B4, B6, ödeme modeli, KVKK ve doğruluk beyanı, imza bölümündeki ad soyad, tarih ve imza.
+- **Gönderim:** PDF'deki "kaydedip e-posta ile gönderin" adımının yerini online gönderim aldı.
+- **KVKK aydınlatma metni** (`public/kvkk/index.html`) taslak olarak hazırlandı. **Yayından önce hukuk danışmanınızın gözden geçirmesi önerilir.** Formdaki açık rıza metni PDF'deki ile birebir aynıdır.
