@@ -176,11 +176,11 @@
             '<td data-c="contact" class="name-cell"><span class="nowrap">' + esc(a.phone) + '</span><br><small>' + esc(a.email) + '</small></td>' +
             '<td data-c="status">' + badge(a.status) + '</td>' +
             '<td data-c="extra" class="nowrap">' + (a.doc_count ? '<span class="mini" title="Belge">' + I.svg('file') + a.doc_count + '</span>' : '') + (a.note_count ? '<span class="mini" title="Not">' + I.svg('note') + a.note_count + '</span>' : '') + '</td>' +
-            '<td data-c="go">' + I.svg('chevron', 'go') + '</td></tr>';
+            '<td data-c="go"><a class="mini" title="PDF indir" href="/api/admin/applications/' + a.id + '/pdf" data-pdf>' + I.svg('download') + '</a>' + I.svg('chevron', 'go') + '</td></tr>';
         }).join('');
         $$('tr[data-id]', rows).forEach(function (tr) {
           var go = function () { location.hash = '#/basvuru/' + tr.getAttribute('data-id'); };
-          tr.addEventListener('click', go);
+          tr.addEventListener('click', function (e) { if (e.target.closest('[data-pdf]')) return; go(); });
           tr.addEventListener('keydown', function (e) { if (e.key === 'Enter') go(); });
         });
       }
@@ -242,7 +242,7 @@
         '<p><span>' + I.svg('file') + '<b>' + esc(a.application_no) + '</b></span><span>' + I.svg('calendar') + esc(fmtDT(a.created_at)) + '</span>' +
         '<span>' + I.svg('phone') + '<a href="tel:' + esc(a.phone.replace(/[^\d+]/g, '')) + '">' + esc(a.phone) + '</a></span>' +
         '<span>' + I.svg('mail') + '<a href="mailto:' + esc(a.email) + '">' + esc(a.email) + '</a></span></p></div>' +
-        '<div class="d-actions"><button class="btn btn-sm btn-ghost" id="printBtn">Yazdır</button></div></div>' +
+        '<div class="d-actions"><a class="btn btn-sm btn-primary" href="/api/admin/applications/' + a.id + '/pdf">' + I.svg('download') + 'PDF indir</a><button class="btn btn-sm btn-ghost" id="printBtn">Yazdır</button></div></div>' +
         '<div class="d-grid"><div class="d-main">';
 
       S.steps.forEach(function (s, i) {
@@ -271,6 +271,7 @@
         '<div class="card panel"><h3>' + I.svg('note') + 'İç notlar <small class="muted" style="font-weight:500">(yalnızca personel görür)</small></h3><form id="noteForm"><textarea class="inp" name="body" placeholder="Not ekleyin…" maxlength="2000" required></textarea><button class="btn btn-sm btn-ghost" type="submit" id="noteBtn"><span class="lbl">Not ekle</span><span class="spinner"></span></button></form>' +
         '<ul class="notes">' + (r.notes.length ? r.notes.map(noteHtml).join('') : '<li class="muted" style="font-size:13px">Henüz not yok.</li>') + '</ul></div>' +
         '<div class="card panel"><h3>' + I.svg('history') + 'Geçmiş</h3><ul class="timeline">' + r.history.map(histHtml).join('') + '</ul></div>' +
+        auditPanel(data) +
         '<div class="card panel"><h3>' + I.svg('shield') + 'Kayıt bilgileri</h3><dl class="meta-list">' +
         '<div><dt>KVKK onay zamanı</dt><dd>' + esc(fmtDT(a.kvkk_consent_at)) + '</dd></div>' +
         '<div><dt>KVKK metin sürümü</dt><dd>' + esc(a.kvkk_version) + '</dd></div>' +
@@ -295,8 +296,24 @@
       '<div class="fbtns"><button class="btn btn-xs btn-soft" data-view="' + f.id + '" data-kind="' + (img ? 'img' : pdf ? 'pdf' : 'other') + '">' + I.svg('eye') + 'Görüntüle</button>' +
       '<a class="btn btn-xs btn-soft" href="' + fileUrl(f.id, true) + '">' + I.svg('download') + 'İndir</a></div></div>';
   }
+  var CONSENT_NAMES = { kvkk_acik_riza: 'KVKK açık rıza', dogruluk_beyani: 'Doğruluk beyanı', sozlesme_ornegi: 'Sözleşme örneği talebi' };
+  function auditPanel(data) {
+    var au = data._audit || {};
+    var ev = (au.client || []).slice();
+    if (au.server && au.server.receivedAt) ev.push({ e: 'sunucu_alindi', t: au.server.receivedAt, srv: true });
+    if (!ev.length) return '';
+    ev.sort(function (a, b) { return new Date(a.t) - new Date(b.t); });
+    return '<div class="card panel"><h3>' + I.svg('signature') + 'İşlem kaydı <small class="muted" style="font-weight:500">(başvuru sahibinin)</small></h3><ul class="timeline">' +
+      ev.map(function (x) {
+        var t = S.auditEvents[x.e] || x.e;
+        if (x.d) t += x.e === 'imza_atildi' ? (x.d === 'type' ? ' (yazılarak)' : ' (çizilerek)') : ': ' + (CONSENT_NAMES[x.d] || x.d);
+        var cls = x.e === 'imza_atildi' || x.e === 'sunucu_alindi' ? 't-create' : x.e === 'onay_verildi' ? 't-status' : '';
+        return '<li class="' + cls + '"><b>' + esc(t) + '</b><small>' + esc(fmtDT(x.t)) + (x.srv ? ' • sunucu' : '') + '</small></li>';
+      }).join('') + '</ul>' +
+      (au.server && au.server.documentHash ? '<p class="muted" style="font-size:11px;margin:8px 0 0;word-break:break-all">Belge özeti (SHA-256): ' + esc(au.server.documentHash) + '</p>' : '') + '</div>';
+  }
   function noteHtml(n) { return '<li class="note"><p>' + esc(n.body) + '</p><small>' + esc(n.author || 'Sistem') + ' • ' + esc(fmtDT(n.created_at)) + '</small></li>'; }
-  var ACTIONS = { olusturuldu: 'Başvuru oluşturuldu', durum_degisti: 'Durum değiştirildi', not_eklendi: 'Not eklendi', belge_goruntulendi: 'Belge görüntülendi', belge_indirildi: 'Belge indirildi' };
+  var ACTIONS = { pdf_indirildi: 'PDF indirildi', olusturuldu: 'Başvuru oluşturuldu', durum_degisti: 'Durum değiştirildi', not_eklendi: 'Not eklendi', belge_goruntulendi: 'Belge görüntülendi', belge_indirildi: 'Belge indirildi' };
   function histHtml(h) {
     var cls = h.action === 'durum_degisti' ? 't-status' : h.action === 'olusturuldu' ? 't-create' : h.action === 'not_eklendi' ? 't-note' : '';
     var title = ACTIONS[h.action] || h.action;

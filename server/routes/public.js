@@ -7,7 +7,8 @@ const db = require('../db');
 const config = require('../config');
 const schema = require('../../shared/form-schema');
 const files = require('../lib/files');
-const { validateSubmission, priceSnapshot } = require('../lib/validate');
+const { validateSubmission, priceSnapshot, sanitizeAudit } = require('../lib/validate');
+const { pdfForApplicationId } = require('../lib/pdf');
 
 const router = express.Router();
 const hashToken = (t) => crypto.createHash('sha256').update(t).digest('hex');
@@ -111,8 +112,12 @@ router.post('/applications', requireOpen, submitLimiter, express.json({ limit: '
   // Tekrarlanan gönderim koruması: istemci her taslak için tek bir anahtar üretir
   const idem = String(body.idempotencyKey || '');
   if (!/^[A-Za-z0-9-]{16,64}$/.test(idem)) return res.status(400).json({ error: 'Geçersiz istek. Lütfen sayfayı yenileyip tekrar deneyin.' });
-  const existing = db.prepare('SELECT application_no, created_at FROM applications WHERE idempotency_key = ?').get(idem);
-  if (existing) return res.status(200).json({ ok: true, applicationNo: existing.application_no, createdAt: existing.created_at, duplicate: true });
+  const existing = db.prepare('SELECT id, application_no, created_at FROM applications WHERE idempotency_key = ?').get(idem);
+  if (existing) {
+    let pdf = null;
+    try { pdf = (await pdfForApplicationId(existing.id)).toString('base64'); } catch (_) { /* */ }
+    return res.status(200).json({ ok: true, applicationNo: existing.application_no, createdAt: existing.created_at, duplicate: true, pdf });
+  }
 
   // Bot koruması 2: formun makul olmayan kısa sürede doldurulması
   const startedAt = Number(body.startedAt || 0);
@@ -170,10 +175,17 @@ router.post('/applications', requireOpen, submitLimiter, express.json({ limit: '
   const nowIso = new Date().toISOString();
   const moved = [];
 
+  // İşlem kaydı: cihazdaki olaylar + sunucunun kendi zaman damgası ve belge özeti
+  const clientAudit = sanitizeAudit(body.audit);
+  const documentHash = crypto.createHash('sha256').update(JSON.stringify({
+    data, prices: snapshot, signature: sigRow ? sigRow.sha256 : null, documents: docRows.map((r) => r.sha256)
+  })).digest('hex');
+  const serverAudit = { receivedAt: nowIso, ip: req.ip, userAgent: String(req.get('user-agent') || '').slice(0, 300), documentHash, pdfAt: nowIso };
+
   try {
     const result = db.transaction(() => {
       const applicationNo = nextApplicationNo();
-      const payload = { ...data, _fiyatlar: snapshot };
+      const payload = { ...data, _fiyatlar: snapshot, _audit: { client: clientAudit, server: serverAudit } };
       const info = db.prepare(`
         INSERT INTO applications (application_no, full_name, full_name_search, phone, phone_digits, email, birth_date, payment_model,
           data_json, schema_version, idempotency_key, kvkk_consent_at, kvkk_version, ip, user_agent, created_at, updated_at)
@@ -197,10 +209,13 @@ router.post('/applications', requireOpen, submitLimiter, express.json({ limit: '
       db.prepare(`INSERT INTO application_history (application_id, action, to_status, detail) VALUES (?, 'olusturuldu', 'yeni', ?)`)
         .run(appId, `Online başvuru alındı (${docRows.length} belge${sigRow ? ', imza' : ''})`);
 
-      return { applicationNo, createdAt: nowIso };
+      return { applicationNo, createdAt: nowIso, appId };
     })();
 
-    return res.status(201).json({ ok: true, ...result });
+    // PDF: başvuru kaydedildikten sonra üretilir; üretilemezse başvuru yine geçerlidir
+    let pdf = null;
+    try { pdf = (await pdfForApplicationId(result.appId)).toString('base64'); } catch (pe) { console.error('[pdf]', pe); }
+    return res.status(201).json({ ok: true, applicationNo: result.applicationNo, createdAt: result.createdAt, pdf });
   } catch (e) {
     // İşlem geri alındı: taşınan dosyaları geri koy, kullanıcıya açıklayıcı hata ver
     const fs = require('fs');

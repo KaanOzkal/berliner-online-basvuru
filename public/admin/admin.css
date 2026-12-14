@@ -87,6 +87,8 @@ table.list tbody tr:hover .go { transform: translateX(3px); color: var(--red); }
 .nowrap { white-space: nowrap; }
 .mini { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 12.5px; margin-right: 8px; }
 .mini .ico { width: 14px; height: 14px; }
+td[data-c=go] { white-space: nowrap; }
+td[data-c=go] .mini, td[data-c=go] .go { display: inline-block; vertical-align: middle; }
 .go { width: 18px; height: 18px; color: var(--muted-2); transition: transform .2s, color .2s; }
 .new-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--blue); margin-right: 6px; box-shadow: 0 0 0 3px var(--blue-50); }
 

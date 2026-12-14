@@ -109,7 +109,7 @@ function cleanup() {
 }
 cleanup();
 if (!process.env.VERCEL) setInterval(cleanup, 60 * 60 * 1000).unref();
-if (!config.acceptingApplications) console.warn('⚠  Kalıcı depolama yok: başvuru alımı KAPALI (form görüntülenir, gönderim reddedilir).');
+if (config.ephemeral) console.warn('⚠  Geçici disk: başvurular ve belgeler sunucu yeniden başladığında silinebilir. Başvuru sahibine PDF verilir.');
 
 if (require.main === module) {
   app.listen(config.port, () => {

@@ -27,7 +27,8 @@ const config = {
   storageDir: path.resolve(ROOT, env.STORAGE_DIR || (TMP_BASE ? TMP_BASE + '/storage' : 'storage')),
 
   // false ise form açılır ama gönderim kabul edilmez (kalıcı depolama yokken veri kaybını önler)
-  acceptingApplications: !EPHEMERAL && env.APPLICATIONS_OPEN !== '0',
+  acceptingApplications: env.APPLICATIONS_OPEN !== '0',
+  ephemeral: EPHEMERAL,
 
   session: {
     cookieName: 'brl_admin',

@@ -24,8 +24,17 @@
     startedAt: Date.now(),
     touched: {},
     serverErrors: {},
-    submitting: false
+    submitting: false,
+    audit: []
   };
+  var pdfData = null;
+
+  /* İşlem kaydı (audit trail): adım, onay, imza ve gönderim zamanları */
+  function logAudit(e, d) {
+    state.audit.push({ e: e, t: Date.now(), d: d || '' });
+    if (state.audit.length > 300) state.audit = state.audit.slice(-300);
+    saveDraft();
+  }
   var cfg = { homeUrl: 'https://www.berliner.com.tr', turnstileSiteKey: null };
   var turnstileToken = null;
 
@@ -61,9 +70,9 @@
     try {
       var files = {
         belgeler: state.files.belgeler.filter(function (f) { return f.status === 'done'; }).map(function (f) { return { token: f.token, name: f.name, size: f.size, mime: f.mime, at: f.at }; }),
-        imza: state.files.imza ? { token: state.files.imza.token, name: state.files.imza.name, kind: state.files.imza.kind, dataUrl: state.files.imza.kind === 'draw' ? state.files.imza.dataUrl : null, at: state.files.imza.at } : null
+        imza: state.files.imza ? { token: state.files.imza.token, name: state.files.imza.name, kind: state.files.imza.kind, dataUrl: state.files.imza.dataUrl || null, at: state.files.imza.at } : null
       };
-      localStorage.setItem(DRAFT_KEY, JSON.stringify({ v: S.version, data: state.data, files: files, step: state.step, maxStep: state.maxStep, idem: state.idem, startedAt: state.startedAt, savedAt: Date.now() }));
+      localStorage.setItem(DRAFT_KEY, JSON.stringify({ v: S.version, data: state.data, files: files, step: state.step, maxStep: state.maxStep, idem: state.idem, startedAt: state.startedAt, audit: state.audit, savedAt: Date.now() }));
       var a = $('#autosave');
       a.classList.add('saving'); setTimeout(function () { a.classList.remove('saving'); }, 600);
     } catch (_) { /* gizli mod vb. */ }
@@ -76,6 +85,7 @@
       state.data = d.data || {};
       state.idem = d.idem || state.idem;
       state.startedAt = d.startedAt || state.startedAt;
+      state.audit = Array.isArray(d.audit) ? d.audit : [];
       state.step = Math.min(d.step || 0, REVIEW);
       state.maxStep = Math.min(Math.max(d.maxStep || 0, state.step), REVIEW);
       var fresh = function (f) { return f && f.at && Date.now() - f.at < DRAFT_FILE_TTL_MS; };
@@ -264,6 +274,7 @@
           if (ev === 'change') state.touched[f.key] = true;
           if (state.touched[f.key]) showFieldState(f);
           if (f.key === 'ad_soyad') syncSignatureName();
+          if (f.type === 'consent') logAudit(state.data[f.key] ? 'onay_verildi' : 'onay_geri_alindi', f.key);
           applyVisibility(true);
           if (f.type === 'services') updateServicesTotal();
           refreshStepErrorDot(state.step);
@@ -479,6 +490,7 @@
       return;
     }
     li.classList.remove('has-error');
+    logAudit('adim_tamamlandi', (state.step + 1) + '. ' + STEPS[state.step].title);
     goTo(state.step + 1);
   }
   function prev() { if (state.step > 0 && !state.submitting) goTo(state.step - 1); }
@@ -541,8 +553,7 @@
     $('[data-pick]', zone).addEventListener('click', function () { input.click(); });
     $('[data-cam]', zone).addEventListener('click', function () { cam.click(); });
     function take(list) {
-      if (key === 'imza') { if (list[0]) handleSigUpload(list[0]); }
-      else addDocs(Array.prototype.slice.call(list));
+      addDocs(Array.prototype.slice.call(list));
     }
     input.addEventListener('change', function () { take(input.files); input.value = ''; });
     cam.addEventListener('change', function () { take(cam.files); cam.value = ''; });
@@ -574,7 +585,7 @@
   function startDocUpload(item) {
     item.status = 'uploading'; item.progress = 0;
     uploadFile(item.file, 'belgeler', function (p) { item.progress = p; updateDocItem(item); })
-      .then(function (r) { item.status = 'done'; item.token = r.token; item.progress = 100; item.at = Date.now(); item.name = r.name; updateDocItem(item); afterDocsChange(); })
+      .then(function (r) { item.status = 'done'; item.token = r.token; item.progress = 100; item.at = Date.now(); item.name = r.name; logAudit('belge_yuklendi', r.name); updateDocItem(item); afterDocsChange(); })
       .catch(function (e) { item.status = 'error'; item.error = e.message; updateDocItem(item); afterDocsChange(); });
   }
   function afterDocsChange() {
@@ -602,6 +613,7 @@
           if (!it) return;
           if (b.getAttribute('data-act') === 'remove') {
             li.classList.add('removing');
+            if (it.status === 'done') logAudit('belge_kaldirildi', it.name);
             setTimeout(function () { state.files.belgeler = state.files.belgeler.filter(function (x) { return x.id !== item.id; }); if (it.preview) URL.revokeObjectURL(it.preview); renderDocs(); afterDocsChange(); }, 260);
           } else if (b.getAttribute('data-act') === 'retry') {
             startDocUpload(it);
@@ -640,17 +652,26 @@
     var box = $('#sig');
     if (!box) return;
     box.innerHTML =
-      '<div class="sig-tabs" role="tablist"><button type="button" class="on" data-mode="draw" role="tab">' + I.svg('pen') + 'Çiz</button><button type="button" data-mode="upload" role="tab">' + I.svg('camera') + 'Islak imza</button></div>' +
+      '<div class="sig-tabs" role="tablist"><button type="button" class="on" data-mode="draw" role="tab" aria-selected="true">' + I.svg('pen') + 'Çiz</button><button type="button" data-mode="type" role="tab" aria-selected="false">' + I.svg('signature') + 'Yaz</button></div>' +
       '<div class="sig-draw"><div class="sig-pad" id="sigPad"><canvas aria-label="İmza alanı. Parmağınızla veya farenizle imzalayın."></canvas><div class="sig-line"></div><div class="sig-ph">Buraya imzalayın</div></div>' +
       '<div class="sig-foot"><span class="st" id="sigStatus">Parmağınızla veya farenizle imzalayın</span><button type="button" class="btn btn-xs btn-soft" id="sigClear">' + I.svg('refresh') + 'Temizle</button></div></div>' +
-      '<div class="sig-upload" hidden>' + dropZone({ key: 'imza' }, true) + '</div>' +
+      '<div class="sig-type" hidden><div class="sig-pad sig-typed"><canvas id="sigTypeCanvas" aria-hidden="true"></canvas><div class="sig-line"></div></div>' +
+      '<div class="sig-type-row"><input class="sig-type-input" id="sigTypeInput" type="text" maxlength="60" placeholder="Adınız Soyadınız" aria-label="İmza olarak yazılacak ad soyad">' +
+      '<button type="button" class="btn btn-xs btn-dark" id="sigTypeApply">' + I.svg('check') + 'İmzayı uygula</button></div></div>' +
       '<div class="sig-done" hidden><div class="sig-preview"><img alt="İmzanız"></div><div class="sig-foot"><span class="st ok">' + I.svg('check') + '<span id="sigDoneTxt">İmzanız kaydedildi</span></span><button type="button" class="btn btn-xs btn-soft" id="sigRedo">' + I.svg('refresh') + 'Yeniden imzala</button></div></div>';
 
     sig.canvas = $('canvas', box);
     sig.ctx = sig.canvas.getContext('2d');
     $$('.sig-tabs button', box).forEach(function (b) { b.addEventListener('click', function () { setSigMode(b.getAttribute('data-mode')); }); });
     $('#sigClear').addEventListener('click', clearSig);
-    $('#sigRedo').addEventListener('click', function () { state.files.imza = null; clearSig(); showSigPanel(); saveDraft(); });
+    $('#sigRedo').addEventListener('click', function () {
+      state.files.imza = null; logAudit('imza_silindi');
+      clearSig(); showSigPanel(); showFieldState(S.field('imza')); saveDraft();
+    });
+    var ti = $('#sigTypeInput');
+    ti.addEventListener('input', renderTyped);
+    ti.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); commitTypedSignature(); } });
+    $('#sigTypeApply').addEventListener('click', commitTypedSignature);
 
     var pad = $('#sigPad');
     sig.canvas.addEventListener('pointerdown', function (e) {
@@ -678,7 +699,7 @@
     }
     sig.canvas.addEventListener('pointerup', end);
     sig.canvas.addEventListener('pointercancel', end);
-    window.addEventListener('resize', debounce(resizeSigCanvas, 150));
+    window.addEventListener('resize', debounce(function () { resizeSigCanvas(); renderTyped(); }, 150));
     showSigPanel();
   }
   var sigTimer;
@@ -714,54 +735,70 @@
     clearTimeout(sigTimer);
     redraw();
     var pad = $('#sigPad'); if (pad) pad.classList.remove('has-ink');
-    if (state.files.imza && state.files.imza.kind === 'draw') state.files.imza = null;
     setSigStatus('Parmağınızla veya farenizle imzalayın');
     saveDraft();
   }
   function setSigStatus(t, ok) { var s = $('#sigStatus'); if (!s) return; s.className = 'st' + (ok ? ' ok' : ''); s.innerHTML = (ok ? I.svg('check') : '') + esc(t); }
   function inkCount() { return sig.strokes.reduce(function (a, s) { return a + s.length; }, 0); }
 
-  function commitDrawnSignature() {
-    if (!sig.dirty || !sig.strokes.length) return;
-    if (inkCount() < 12) { setSigStatus('İmza çok kısa görünüyor, lütfen tam imzanızı atın.'); return; }
-    sig.dirty = false;
-    // Kırpılmış, beyaz zeminli PNG üret
-    var c = sig.canvas, out = document.createElement('canvas');
+  // Beyaz zeminli PNG olarak sunucuya gönderir
+  function saveSignatureCanvas(c, kind) {
+    var out = document.createElement('canvas');
     out.width = c.width; out.height = c.height;
     var o = out.getContext('2d'); o.fillStyle = '#fff'; o.fillRect(0, 0, out.width, out.height); o.drawImage(c, 0, 0);
     var dataUrl = out.toDataURL('image/png');
     sigUploading = true;
-    setSigStatus('İmza kaydediliyor…');
-    out.toBlob(function (blob) {
-      uploadFile(new File([blob], 'imza.png', { type: 'image/png' }), 'imza')
-        .then(function (r) {
-          sigUploading = false;
-          state.files.imza = { token: r.token, name: 'İmza (dijital)', kind: 'draw', dataUrl: dataUrl, at: Date.now() };
-          setSigStatus('İmzanız kaydedildi', true);
-          showFieldState(S.field('imza'));
-          refreshStepErrorDot(STEPS.length - 1);
-          saveDraft();
-        })
-        .catch(function (e) { sigUploading = false; sig.dirty = true; setSigStatus(e.message); toast(e.message, 'err'); });
-    }, 'image/png');
+    return new Promise(function (resolve, reject) {
+      out.toBlob(function (blob) {
+        uploadFile(new File([blob], 'imza.png', { type: 'image/png' }), 'imza')
+          .then(function (r) {
+            sigUploading = false;
+            state.files.imza = { token: r.token, name: 'İmza (dijital)', kind: kind, dataUrl: dataUrl, at: Date.now() };
+            logAudit('imza_atildi', kind);
+            sig.strokes = []; redraw();
+            var pad = $('#sigPad'); if (pad) pad.classList.remove('has-ink');
+            showSigPanel();
+            showFieldState(S.field('imza'));
+            refreshStepErrorDot(STEPS.length - 1);
+            saveDraft();
+            resolve();
+          })
+          .catch(function (e) { sigUploading = false; reject(e); });
+      }, 'image/png');
+    });
   }
 
-  function handleSigUpload(file) {
-    var err = precheck(file, true);
-    if (err) { toast(err, 'err'); return; }
-    sigUploading = true;
-    var zoneTxt = $('.sig-upload .d-txt b');
-    var orig = zoneTxt.textContent;
-    uploadFile(file, 'imza', function (p) { zoneTxt.textContent = 'Yükleniyor… %' + p; })
-      .then(function (r) {
-        sigUploading = false; zoneTxt.textContent = orig;
-        state.files.imza = { token: r.token, name: r.name, kind: 'upload', previewUrl: /^image\/(jpeg|png|webp)/.test(file.type) ? URL.createObjectURL(file) : null, at: Date.now() };
-        showSigPanel();
-        showFieldState(S.field('imza'));
-        refreshStepErrorDot(STEPS.length - 1);
-        saveDraft();
-      })
-      .catch(function (e) { sigUploading = false; zoneTxt.textContent = orig; toast(e.message, 'err'); });
+  function commitDrawnSignature() {
+    if (!sig.dirty || !sig.strokes.length) return;
+    if (inkCount() < 12) { setSigStatus('İmza çok kısa görünüyor, lütfen tam imzanızı atın.'); return; }
+    sig.dirty = false;
+    setSigStatus('İmza kaydediliyor…');
+    saveSignatureCanvas(sig.canvas, 'draw').catch(function (e) { sig.dirty = true; setSigStatus(e.message); toast(e.message, 'err'); });
+  }
+
+  function renderTyped() {
+    var c = $('#sigTypeCanvas');
+    if (!c || !c.offsetWidth) return;
+    var dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    c.width = Math.round(c.offsetWidth * dpr); c.height = Math.round(c.offsetHeight * dpr);
+    var x = c.getContext('2d');
+    x.clearRect(0, 0, c.width, c.height);
+    var txt = ($('#sigTypeInput').value || '').trim();
+    if (!txt) return;
+    var size = c.height * 0.5;
+    x.font = '700 ' + size + 'px BrlScript, cursive';
+    while (x.measureText(txt).width > c.width * 0.9 && size > 10) { size -= 2; x.font = '700 ' + size + 'px BrlScript, cursive'; }
+    x.fillStyle = '#141824'; x.textAlign = 'center'; x.textBaseline = 'alphabetic';
+    x.fillText(txt, c.width / 2, c.height * 0.68);
+  }
+  function commitTypedSignature() {
+    var txt = ($('#sigTypeInput').value || '').trim();
+    if (txt.split(/\s+/).length < 2) { toast('İmza için adınızı ve soyadınızı yazın.', 'err'); return; }
+    var btn = $('#sigTypeApply'); btn.classList.add('is-loading');
+    renderTyped();
+    saveSignatureCanvas($('#sigTypeCanvas'), 'type')
+      .catch(function (e) { toast(e.message, 'err'); })
+      .then(function () { btn.classList.remove('is-loading'); });
   }
 
   function setSigMode(m) {
@@ -771,18 +808,23 @@
   }
   function showSigPanel() {
     var im = state.files.imza;
-    var done = im && (im.kind === 'upload' || (im.kind === 'draw' && !sig.strokes.length));
+    var done = !!(im && im.token);
     $('.sig-done').hidden = !done;
-    $('.sig-draw').hidden = !!done || sig.mode !== 'draw';
-    $('.sig-upload').hidden = !!done || sig.mode !== 'upload';
-    $('.sig-tabs').hidden = !!done;
+    $('.sig-draw').hidden = done || sig.mode !== 'draw';
+    $('.sig-type').hidden = done || sig.mode !== 'type';
+    $('.sig-tabs').hidden = done;
     if (done) {
       var img = $('.sig-done img');
-      var src = im.kind === 'draw' ? im.dataUrl : im.previewUrl;
-      img.hidden = !src; if (src) img.src = src;
-      $('#sigDoneTxt').textContent = im.kind === 'draw' ? 'İmzanız kaydedildi' : 'Islak imza yüklendi: ' + im.name;
+      img.hidden = !im.dataUrl; if (im.dataUrl) img.src = im.dataUrl;
+      $('#sigDoneTxt').textContent = 'İmzalandı' + (im.at ? ' • ' + new Date(im.at).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
     }
     if (!done && sig.mode === 'draw') setTimeout(resizeSigCanvas, 20);
+    if (!done && sig.mode === 'type') {
+      var ti = $('#sigTypeInput');
+      if (!ti.value) ti.value = state.data.imza_ad_soyad || state.data.ad_soyad || '';
+      var go = function () { renderTyped(); };
+      if (document.fonts && document.fonts.load) document.fonts.load('700 40px BrlScript').then(go, go); else setTimeout(go, 50);
+    }
   }
 
   /* ------------------------------------------------------------ son kontrol */
@@ -811,7 +853,7 @@
       case 'signature': {
         var im = state.files.imza;
         if (!im) return '';
-        if (im.kind === 'draw' && im.dataUrl) return '<img alt="İmza" src="' + im.dataUrl + '">';
+        if (im.dataUrl) return '<img alt="İmza" src="' + im.dataUrl + '">';
         return '✓ ' + esc(im.name);
       }
       default: return isEmpty(v) ? '' : esc(v);
@@ -853,6 +895,8 @@
     });
     reveal($('#step-' + REVIEW));
     mountTurnstile();
+    var last = state.audit[state.audit.length - 1];
+    if (!last || last.e !== 'son_kontrol') logAudit('son_kontrol');
   }
 
   function mountTurnstile() {
@@ -888,7 +932,9 @@
     }
     if (cfg.turnstileSiteKey && !turnstileToken) { toast('Lütfen güvenlik doğrulamasını tamamlayın.', 'err'); return; }
 
+    logAudit('gonder_tiklandi');
     var payload = {
+      audit: state.audit,
       idempotencyKey: state.idem,
       startedAt: state.startedAt,
       website: $('#hp').value,
@@ -918,7 +964,7 @@
     }).then(function (res) {
       clearTimeout(timer);
       // Başarı mesajı yalnızca sunucu kaydı onayladıktan sonra gösterilir
-      if ((res.status === 201 || res.status === 200) && res.body.ok && res.body.applicationNo) return showSuccess(res.body.applicationNo);
+      if ((res.status === 201 || res.status === 200) && res.body.ok && res.body.applicationNo) { pdfData = res.body.pdf || null; return showSuccess(res.body.applicationNo); }
       endSubmitting();
       if (res.status === 422 && res.body.fields) {
         state.serverErrors = res.body.fields;
@@ -959,6 +1005,8 @@
       var s = $('#success');
       s.hidden = false;
       $('#appNo').textContent = no;
+      $('#pdfBtn').hidden = !pdfData;
+      $('#pdfMissing').hidden = !!pdfData;
       $('#homeBtn').href = cfg.homeUrl || '/';
       window.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' });
       s.focus({ preventScroll: true });
@@ -1021,6 +1069,8 @@
     build();
     var restored = loadDraft();
     restoreUI();
+    if (!state.audit.length) logAudit('form_acildi');
+    else if (restored) logAudit('taslak_geri_yuklendi');
     if (restored) {
       $('#draftNote').hidden = false;
       $('#draftReset').addEventListener('click', function () {
@@ -1039,6 +1089,18 @@
       var li = e.target.closest('li'); if (!li) return;
       var i = Number(li.getAttribute('data-i'));
       if (i <= state.maxStep && i !== state.step && !state.submitting) goTo(i);
+    });
+    $('#pdfBtn').addEventListener('click', function () {
+      if (!pdfData) return;
+      try {
+        var bin = atob(pdfData), arr = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+        var url = URL.createObjectURL(new Blob([arr], { type: 'application/pdf' }));
+        var a = document.createElement('a');
+        a.href = url; a.download = 'Berliner-Basvuru-' + $('#appNo').textContent + '.pdf';
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+      } catch (_) { toast('PDF indirilemedi. Lütfen tekrar deneyin.', 'err'); }
     });
     $('#copyNo').addEventListener('click', function () {
       var t = $('#appNo').textContent;

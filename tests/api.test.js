@@ -91,17 +91,29 @@ test('geçerli başvuru kaydedilir, dosyalar bağlanır', async () => {
   assert.strictEqual(doc.status, 201);
   const sig = await uploadFile('imza', PNG, 'imza.png', 'image/png');
   assert.strictEqual(sig.status, 201);
-  const payload = { idempotencyKey: 'cccccccccccccccccccc1', startedAt: Date.now() - 60000, data: validData(), files: { belgeler: [doc.body.token], imza: sig.body.token } };
+  const t0 = Date.now() - 50000;
+  const audit = [
+    { e: 'form_acildi', t: t0 }, { e: 'adim_tamamlandi', t: t0 + 1000, d: '1. Kişisel Bilgiler' },
+    { e: 'onay_verildi', t: t0 + 2000, d: 'kvkk_acik_riza' }, { e: 'imza_atildi', t: t0 + 3000, d: 'type' },
+    { e: 'sunucu_alindi', t: t0 + 4000 }, { e: 'uydurma_olay', t: t0 + 5000 }, { e: 'gonder_tiklandi', t: Date.now() + 999999999 }
+  ];
+  const payload = { audit, idempotencyKey: 'cccccccccccccccccccc1', startedAt: Date.now() - 60000, data: validData(), files: { belgeler: [doc.body.token], imza: sig.body.token } };
   const r = await fetch(base + '/api/applications', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) });
   const j = await r.json();
   assert.strictEqual(r.status, 201, JSON.stringify(j));
   assert.match(j.applicationNo, /^BRL-\d{4}-00001$/);
+  assert.ok(j.pdf, 'PDF dönmeli');
+  const pdfBuf = Buffer.from(j.pdf, 'base64');
+  assert.strictEqual(pdfBuf.toString('ascii', 0, 5), '%PDF-');
+  require('fs').writeFileSync(require('path').join(require('os').tmpdir(), 'brl-test.pdf'), pdfBuf);
   appNo = j.applicationNo;
 
   const row = db.prepare('SELECT * FROM applications WHERE application_no = ?').get(appNo);
   appId = row.id;
   const data = JSON.parse(row.data_json);
   assert.strictEqual(data.__hack, undefined, 'şemada olmayan alan atılmalı');
+  assert.deepStrictEqual(data._audit.client.map((a) => a.e), ['form_acildi', 'adim_tamamlandi', 'onay_verildi', 'imza_atildi'], 'yalnızca geçerli istemci olayları');
+  assert.match(data._audit.server.documentHash, /^[a-f0-9]{64}$/);
   assert.strictEqual(data.akraba_nerede, '', 'gizli alan temizlenmeli');
   assert.strictEqual(data.diger_araclar_aciklama, '', 'gizli alan temizlenmeli');
   assert.strictEqual(data.beklenen_maas, '3200');
@@ -163,6 +175,13 @@ test('admin: giriş, liste, detay, durum, not, belge', async () => {
   assert.strictEqual(file.status, 200);
   assert.match(file.headers.get('content-disposition'), /attachment/);
   assert.strictEqual(Buffer.from(await file.arrayBuffer()).toString('ascii', 0, 5), '%PDF-');
+
+  const pdf = await fetch(base + `/api/admin/applications/${appId}/pdf`, { headers: H });
+  assert.strictEqual(pdf.status, 200);
+  assert.strictEqual(pdf.headers.get('content-type'), 'application/pdf');
+  assert.strictEqual(Buffer.from(await pdf.arrayBuffer()).toString('ascii', 0, 5), '%PDF-');
+  const noAuthPdf = await fetch(base + `/api/admin/applications/${appId}/pdf`);
+  assert.strictEqual(noAuthPdf.status, 401);
 
   const stats = await (await fetch(base + '/api/admin/stats', { headers: H })).json();
   assert.strictEqual(stats.counts.inceleniyor, 1);

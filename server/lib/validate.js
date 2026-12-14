@@ -84,4 +84,21 @@ function priceSnapshot(data) {
   };
 }
 
-module.exports = { validateSubmission, priceSnapshot, cleanString };
+/** İstemciden gelen işlem kaydını temizler: yalnızca bilinen olaylar, makul zamanlar, sınırlı boyut. */
+function sanitizeAudit(input) {
+  if (!Array.isArray(input)) return [];
+  const allowed = Object.keys(schema.auditEvents);
+  const now = Date.now();
+  const out = [];
+  for (const it of input.slice(-300)) {
+    if (!it || typeof it !== 'object') continue;
+    const e = String(it.e || '');
+    const t = Number(it.t);
+    if (!allowed.includes(e) || e === 'sunucu_alindi' || e === 'pdf_olusturuldu') continue;
+    if (!isFinite(t) || t < now - 60 * 24 * 3600 * 1000 || t > now + 10 * 60 * 1000) continue;
+    out.push({ e, t: new Date(t).toISOString(), d: cleanString(it.d, 120) });
+  }
+  return out;
+}
+
+module.exports = { validateSubmission, priceSnapshot, cleanString, sanitizeAudit };

@@ -206,7 +206,7 @@
           { key: 'belgeler', code: '', label: 'Belgeleriniz (isteğe bağlı)', hint: 'Pasaport, sürücü belgesi, SRC / Kod 95 vb. JPG, PNG, WEBP, HEIC veya PDF • en fazla 5 dosya, dosya başı 10 MB', type: 'files', col: 'full', maxFiles: 5 },
           { key: 'imza_ad_soyad', code: '', label: 'Adı Soyadı', type: 'text', required: true, col: 'third', icon: 'user', max: 120, prefillFrom: 'ad_soyad', mustMatch: 'ad_soyad' },
           { key: 'imza_tarihi', code: '', label: 'Tarih', hint: 'GG.AA.YYYY', type: 'date', required: true, col: 'third', icon: 'calendar', defaultToday: true },
-          { key: 'imza', code: '', label: 'İmza', hint: 'dijital veya ıslak', type: 'signature', required: true, col: 'third' }
+          { key: 'imza', code: '', label: 'İmza', hint: 'dijital imza', type: 'signature', required: true, col: 'third' }
         ]
       }
     ],
@@ -218,6 +218,23 @@
       { value: 'onaylandi', label: 'Onaylandı', color: 'green' },
       { value: 'reddedildi', label: 'Reddedildi', color: 'red' }
     ],
+
+    // İşlem kaydı (audit trail) olayları: formda, admin panelinde ve PDF'te aynı adlarla gösterilir.
+    auditEvents: {
+      form_acildi: 'Başvuru formu açıldı',
+      taslak_geri_yuklendi: 'Kaydedilmiş taslak geri yüklendi',
+      adim_tamamlandi: 'Adım tamamlandı',
+      onay_verildi: 'Onay verildi',
+      onay_geri_alindi: 'Onay geri alındı',
+      belge_yuklendi: 'Belge yüklendi',
+      belge_kaldirildi: 'Belge kaldırıldı',
+      imza_atildi: 'Belge imzalandı',
+      imza_silindi: 'İmza silindi',
+      son_kontrol: 'Son kontrol ekranı görüntülendi',
+      gonder_tiklandi: 'Başvuruyu Gönder butonuna basıldı',
+      sunucu_alindi: 'Başvuru sunucuya ulaştı ve kaydedildi',
+      pdf_olusturuldu: 'Başvuru PDF belgesi oluşturuldu'
+    },
 
     upload: {
       maxBytes: 10 * 1024 * 1024,

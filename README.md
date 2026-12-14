@@ -2,7 +2,7 @@
 
 Lojistik Meslekleri Projesi (Ağır Vasıta Şoförlüğü) için PDF ön başvuru formunun web sürümü ve başvuruların yönetildiği admin paneli.
 
-- **Başvuru formu:** `/basvuru` – 7 adım + son kontrol, anlık doğrulama, taslak saklama, dosya yükleme, dijital/ıslak imza
+- **Başvuru formu:** `/basvuru` – 7 adım + son kontrol, anlık doğrulama, taslak saklama, dosya yükleme, dijital imza (çizerek veya yazarak), işlem kaydı, başvuru PDF'i
 - **Admin paneli:** `/admin` – Online Başvurular: liste, arama, durum/tarih filtresi, detay, belgeler, durum yönetimi, iç notlar, geçmiş
 - **KVKK aydınlatma metni:** `/kvkk`
 
@@ -39,6 +39,10 @@ npm test
 ```
 
 Uçtan uca API testleri geçici bir veritabanıyla çalışır: dosya güvenliği, doğrulama, mükerrer gönderim, admin yetkisi, durum/not/belge işlemleri.
+
+## Vercel'de çalıştırma
+
+`vercel.json` ve `api/index.js` sayesinde proje Vercel'de de çalışır. **Uyarı:** Vercel'in diski geçicidir. Başvurular ve belgeler `/tmp` klasöründe tutulur ve sunucu yeniden başladığında silinebilir. Ayrıca istekler farklı sunucu örneklerine düşerse admin paneli bir başvuruyu göremeyebilir. Başvuran kişi her durumda PDF'ini indirir. Kalıcı kullanım için kalıcı diski olan bir sunucu kullanın veya harici bir veritabanına geçin. Başvuru alımını kapatmak için `APPLICATIONS_OPEN=0` ayarlayın.
 
 ## Yayına alma
 
@@ -82,6 +86,17 @@ data/  storage/           veritabanı ve yüklenen belgeler (git dışı)
 
 Form alanı eklemek veya değiştirmek için yalnızca `shared/form-schema.js` dosyasını düzenleyin. Veriler JSON olarak saklandığı için veritabanı değişikliği gerekmez.
 
+## Başvuru PDF'i ve işlem kaydı
+
+Gönderim kaydedildikten sonra sunucu, başvurunun PDF'ini üretir (`server/lib/pdf.js`). Başvuran kişi bu PDF'i başarı ekranından indirir; admin paneli de aynı PDF'i istediği zaman yeniden üretebilir (`/api/admin/applications/:id/pdf`). PDF şunları içerir:
+
+- Formdaki bütün alanlar, seçilen hizmetler ve ödeme modeli
+- Onay kutuları ve her onayın verildiği zaman
+- Dijital imza (çizilmiş veya yazılmış), imza zamanı ve yöntemi
+- **İşlem kaydı:** formun açılması, her adımın tamamlanması, onaylar, belge yükleme, imza ve gönderim; sunucu kayıt zamanı, IP, tarayıcı bilgisi ve belge özeti (SHA-256)
+
+Cihazdan gelen zamanlar başvuranın cihaz saatine göredir; esas alınan zaman, sunucunun kayıt zamanıdır.
+
 ## Güvenlik
 
 - Yüklenen dosyaların türü uzantıya göre değil, içeriğe (magic bytes) bakılarak kontrol edilir. JPG, PNG, WEBP, HEIC ve PDF kabul edilir; JavaScript içeren PDF'ler reddedilir. Sınır dosya başına 10 MB'tır.
@@ -95,6 +110,7 @@ Form alanı eklemek veya değiştirmek için yalnızca `shared/form-schema.js` d
 
 ## PDF'e göre bilinçli farklar
 
+- **İmza:** PDF'teki "dijital veya ıslak" yerine yalnızca dijital imza (ekrana çizerek veya adını yazarak) kullanılır.
 - **Belge yükleme (isteğe bağlı):** PDF'de bulunmuyor. Onay & İmza adımına eklendi; kaldırmak için şemadaki `belgeler` satırını silmeniz yeterli.
 - **B4 "Diğer ise belirtiniz":** PDF'de bu alan yok; B8 ve B10'daki düzene uyulsun diye eklendi.
 - **Zorunlu alanlar:** PDF'de işaretli değil. Şu alanlar zorunlu yapıldı: A1, A2 (doğum tarihi), A7, A8, A9, B4, B6, ödeme modeli, KVKK ve doğruluk beyanı, imza bölümündeki ad soyad, tarih ve imza.

@@ -6,6 +6,7 @@ const db = require('../db');
 const schema = require('../../shared/form-schema');
 const files = require('../lib/files');
 const auth = require('../lib/auth');
+const { pdfForApplicationId } = require('../lib/pdf');
 
 const router = express.Router();
 router.use(express.json({ limit: '50kb' }));
@@ -135,6 +136,28 @@ router.post('/applications/:id/notes', auth.requireAdmin, (req, res) => {
     db.prepare('UPDATE applications SET updated_at = ? WHERE id = ?').run(now, app.id);
   })();
   res.status(201).json({ ok: true });
+});
+
+/* ----------------------------------------------------------- başvuru PDF'i */
+router.get('/applications/:id/pdf', auth.requireAdmin, async (req, res) => {
+  const app = getApp(req.params.id);
+  if (!app) return res.status(404).json({ error: 'Başvuru bulunamadı.' });
+  try {
+    const buf = await pdfForApplicationId(app.id);
+    db.prepare(`INSERT INTO application_history (application_id, user_id, action, detail) VALUES (?, ?, 'pdf_indirildi', ?)`)
+      .run(app.id, req.user.id, app.application_no + '.pdf');
+    res.set({
+      'Content-Type': 'application/pdf',
+      'Content-Length': buf.length,
+      'Content-Disposition': `${req.query.inline === '1' ? 'inline' : 'attachment'}; filename="${app.application_no}.pdf"`,
+      'Cache-Control': 'private, no-store',
+      'X-Content-Type-Options': 'nosniff'
+    });
+    res.end(buf);
+  } catch (e) {
+    console.error('[pdf]', e);
+    res.status(500).json({ error: 'PDF oluşturulamadı.' });
+  }
 });
 
 /* ----------------------------------------------------------- belgeler */
