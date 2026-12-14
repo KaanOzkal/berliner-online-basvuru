@@ -8,7 +8,8 @@ const config = require('../config');
 const schema = require('../../shared/form-schema');
 const files = require('../lib/files');
 const { validateSubmission, priceSnapshot, sanitizeAudit } = require('../lib/validate');
-const { pdfForApplicationId } = require('../lib/pdf');
+// PDF modülü yalnızca gerektiğinde yüklenir: bir sorun çıkarsa site çalışmaya devam eder
+const pdfForApplicationId = (id) => require('../lib/pdf').pdfForApplicationId(id);
 
 const router = express.Router();
 const hashToken = (t) => crypto.createHash('sha256').update(t).digest('hex');

@@ -19,10 +19,10 @@
     "express-rate-limit": "^8.7.6",
     "helmet": "^9.0.0",
     "multer": "^2.5.0",
-    "pdfkit": "^0.21.0"
+    "pdfkit": "^0.17.2"
   },
   "private": true,
   "engines": {
-    "node": ">=20"
+    "node": "22.x"
   }
 }

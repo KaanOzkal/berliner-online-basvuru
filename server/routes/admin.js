@@ -6,7 +6,7 @@ const db = require('../db');
 const schema = require('../../shared/form-schema');
 const files = require('../lib/files');
 const auth = require('../lib/auth');
-const { pdfForApplicationId } = require('../lib/pdf');
+const pdfForApplicationId = (id) => require('../lib/pdf').pdfForApplicationId(id);
 
 const router = express.Router();
 router.use(express.json({ limit: '50kb' }));
