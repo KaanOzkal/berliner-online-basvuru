@@ -41,10 +41,9 @@ function validData() {
     meslek: 'Tır şoförü', calisma_tercihi: 'uzun', ehliyet_siniflari: ['CE', 'diger'], ehliyet_diger: 'G', mesleki_belgeler: ['kod95'],
     surucu_tecrubesi: '5-10', diger_araclar: ['forklift'], diger_araclar_aciklama: 'GİZLİ OLMALI',
     arac_tipleri: ['tenteli', 'frigorifik'], neden_almanya: 'Daha iyi koşullar', akraba_var_mi: 'hayir', akraba_nerede: 'gizli',
-    schengen: 'evet', vize_turu: 'Turistik', schengen_sure_yer: '1 hafta Münih', yabancilar_dairesi: 'hayir', beklenen_maas: '3.200',
+    schengen: 'evet', vize_turu: 'şemada yok, atılmalı', yabancilar_dairesi: 'hayir', beklenen_maas: '3.200',
     ek_hizmetler: ['almanca_kursu', 'es_81a'], odeme_modeli: 'model2',
     kvkk_acik_riza: true, dogruluk_beyani: true, sozlesme_ornegi: true,
-    imza_ad_soyad: 'mehmet  yılmaz', imza_tarihi: '2026-12-11',
     __hack: 'atılmalı'
   };
 }
@@ -61,9 +60,9 @@ test('JavaScript içeren PDF reddedilir', async () => {
   assert.strictEqual(r.status, 415);
 });
 
-test('imza alanına PDF yüklenemez', async () => {
-  const r = await uploadFile('imza', PDF, 'imza.pdf', 'application/pdf');
-  assert.strictEqual(r.status, 415);
+test('kaldırılan imza alanına dosya yüklenemez', async () => {
+  const r = await uploadFile('imza', PNG, 'imza.png', 'image/png');
+  assert.strictEqual(r.status, 400);
 });
 
 test('eksik/hatalı alanlarla gönderim 422 döner', async () => {
@@ -73,7 +72,7 @@ test('eksik/hatalı alanlarla gönderim 422 döner', async () => {
   });
   assert.strictEqual(r.status, 422);
   const j = await r.json();
-  for (const k of ['ad_soyad', 'eposta', 'telefon', 'adli_sicil', 'ehliyet_siniflari', 'surucu_tecrubesi', 'odeme_modeli', 'kvkk_acik_riza', 'imza']) {
+  for (const k of ['ad_soyad', 'eposta', 'telefon', 'adli_sicil', 'ehliyet_siniflari', 'surucu_tecrubesi', 'odeme_modeli', 'kvkk_acik_riza']) {
     assert.ok(j.fields[k], 'hata bekleniyordu: ' + k);
   }
 });
@@ -89,15 +88,13 @@ test('honeypot dolu ise reddedilir', async () => {
 test('geçerli başvuru kaydedilir, dosyalar bağlanır', async () => {
   const doc = await uploadFile('belgeler', PDF, 'pasaport.pdf', 'application/pdf');
   assert.strictEqual(doc.status, 201);
-  const sig = await uploadFile('imza', PNG, 'imza.png', 'image/png');
-  assert.strictEqual(sig.status, 201);
   const t0 = Date.now() - 50000;
   const audit = [
     { e: 'form_acildi', t: t0 }, { e: 'adim_tamamlandi', t: t0 + 1000, d: '1. Kişisel Bilgiler' },
-    { e: 'onay_verildi', t: t0 + 2000, d: 'kvkk_acik_riza' }, { e: 'imza_atildi', t: t0 + 3000, d: 'type' },
+    { e: 'onay_verildi', t: t0 + 2000, d: 'kvkk_acik_riza' }, { e: 'son_kontrol', t: t0 + 3000 },
     { e: 'sunucu_alindi', t: t0 + 4000 }, { e: 'uydurma_olay', t: t0 + 5000 }, { e: 'gonder_tiklandi', t: Date.now() + 999999999 }
   ];
-  const payload = { audit, idempotencyKey: 'cccccccccccccccccccc1', startedAt: Date.now() - 60000, data: validData(), files: { belgeler: [doc.body.token], imza: sig.body.token } };
+  const payload = { audit, idempotencyKey: 'cccccccccccccccccccc1', startedAt: Date.now() - 60000, data: validData(), files: { belgeler: [doc.body.token] } };
   const r = await fetch(base + '/api/applications', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) });
   const j = await r.json();
   assert.strictEqual(r.status, 201, JSON.stringify(j));
@@ -112,7 +109,7 @@ test('geçerli başvuru kaydedilir, dosyalar bağlanır', async () => {
   appId = row.id;
   const data = JSON.parse(row.data_json);
   assert.strictEqual(data.__hack, undefined, 'şemada olmayan alan atılmalı');
-  assert.deepStrictEqual(data._audit.client.map((a) => a.e), ['form_acildi', 'adim_tamamlandi', 'onay_verildi', 'imza_atildi'], 'yalnızca geçerli istemci olayları');
+  assert.deepStrictEqual(data._audit.client.map((a) => a.e), ['form_acildi', 'adim_tamamlandi', 'onay_verildi', 'son_kontrol'], 'yalnızca geçerli istemci olayları');
   assert.match(data._audit.server.documentHash, /^[a-f0-9]{64}$/);
   assert.strictEqual(data.akraba_nerede, '', 'gizli alan temizlenmeli');
   assert.strictEqual(data.diger_araclar_aciklama, '', 'gizli alan temizlenmeli');
@@ -120,7 +117,8 @@ test('geçerli başvuru kaydedilir, dosyalar bağlanır', async () => {
   assert.strictEqual(data.eposta, 'mehmet@ornek.com');
   assert.strictEqual(data._fiyatlar.servicesTotal, 2500);
   assert.strictEqual(data._fiyatlar.payment.total, 4000);
-  assert.strictEqual(db.prepare('SELECT COUNT(*) c FROM application_files WHERE application_id = ?').get(appId).c, 2);
+  assert.strictEqual(db.prepare('SELECT COUNT(*) c FROM application_files WHERE application_id = ?').get(appId).c, 1);
+  assert.strictEqual(data.vize_turu, undefined, 'kaldırılan C5 alanı atılmalı');
 
   // Aynı anahtarla tekrar gönderim → aynı numara, yeni kayıt yok
   const r2 = await fetch(base + '/api/applications', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) });
@@ -169,7 +167,7 @@ test('admin: giriş, liste, detay, durum, not, belge', async () => {
   assert.strictEqual(det.application.status, 'inceleniyor');
   assert.strictEqual(det.notes.length, 2);
   assert.ok(det.history.find((h) => h.action === 'durum_degisti' && h.to_status === 'inceleniyor'));
-  assert.strictEqual(det.files.length, 2);
+  assert.strictEqual(det.files.length, 1);
 
   const file = await fetch(base + `/api/admin/files/${det.files[0].id}?download=1`, { headers: H });
   assert.strictEqual(file.status, 200);

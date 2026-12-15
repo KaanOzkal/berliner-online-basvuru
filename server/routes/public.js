@@ -60,7 +60,6 @@ router.post('/uploads', requireOpen, uploadLimiter, (req, res) => {
     const buf = req.file.buffer;
     const kind = files.sniff(buf);
     if (!kind) return res.status(415).json({ error: 'Bu dosya türü desteklenmiyor. JPG, PNG, WEBP, HEIC veya PDF yükleyin.' });
-    if (field === 'imza' && !kind.image) return res.status(415).json({ error: 'İmza için bir görsel (JPG, PNG, WEBP, HEIC) yükleyin.' });
     if (kind.mime === 'application/pdf' && files.pdfLooksDangerous(buf)) {
       return res.status(415).json({ error: 'Bu PDF güvenlik kontrolünden geçemedi. Lütfen belgeyi yeniden kaydedip ya da fotoğrafını çekip yükleyin.' });
     }
@@ -136,10 +135,8 @@ router.post('/applications', requireOpen, submitLimiter, express.json({ limit: '
   // Dosya alanları
   const fileInput = body.files && typeof body.files === 'object' ? body.files : {};
   const docTokens = Array.isArray(fileInput.belgeler) ? fileInput.belgeler.map(String).slice(0, 20) : [];
-  const sigToken = fileInput.imza ? String(fileInput.imza) : '';
   const belgelerField = schema.field('belgeler');
   if (belgelerField && docTokens.length > (belgelerField.maxFiles || 5)) errors.belgeler = `En fazla ${belgelerField.maxFiles} dosya yükleyebilirsiniz.`;
-  if (!sigToken) errors.imza = 'Lütfen imzanızı atın veya ıslak imzanızın fotoğrafını yükleyin.';
 
   const lookup = db.prepare('SELECT * FROM upload_tokens WHERE token_hash = ?');
   const resolveToken = (t, field) => {
@@ -153,11 +150,6 @@ router.post('/applications', requireOpen, submitLimiter, express.json({ limit: '
     const row = resolveToken(t, 'belgeler');
     if (!row) { errors.belgeler = 'Yüklediğiniz belgelerden birinin süresi dolmuş. Lütfen belgeleri yeniden yükleyin.'; break; }
     docRows.push(row);
-  }
-  let sigRow = null;
-  if (sigToken) {
-    sigRow = resolveToken(sigToken, 'imza');
-    if (!sigRow) errors.imza = 'İmzanızın süresi dolmuş. Lütfen yeniden imzalayın.';
   }
 
   if (Object.keys(errors).length) {
@@ -179,7 +171,7 @@ router.post('/applications', requireOpen, submitLimiter, express.json({ limit: '
   // İşlem kaydı: cihazdaki olaylar + sunucunun kendi zaman damgası ve belge özeti
   const clientAudit = sanitizeAudit(body.audit);
   const documentHash = crypto.createHash('sha256').update(JSON.stringify({
-    data, prices: snapshot, signature: sigRow ? sigRow.sha256 : null, documents: docRows.map((r) => r.sha256)
+    data, prices: snapshot, documents: docRows.map((r) => r.sha256)
   })).digest('hex');
   const serverAudit = { receivedAt: nowIso, ip: req.ip, userAgent: String(req.get('user-agent') || '').slice(0, 300), documentHash, pdfAt: nowIso };
 
@@ -200,7 +192,7 @@ router.post('/applications', requireOpen, submitLimiter, express.json({ limit: '
       const insFile = db.prepare(`INSERT INTO application_files (application_id, field_key, original_name, stored_path, mime, size, sha256)
                                   VALUES (?,?,?,?,?,?,?)`);
       const markUsed = db.prepare('UPDATE upload_tokens SET used_at = ? WHERE token_hash = ?');
-      for (const row of [...docRows, ...(sigRow ? [sigRow] : [])]) {
+      for (const row of docRows) {
         const rel = files.moveToApplication(row.temp_path, appId, row.ext);
         moved.push({ rel, temp: row.temp_path });
         insFile.run(appId, row.field_key, row.original_name, rel, row.mime, row.size, row.sha256);
@@ -208,7 +200,7 @@ router.post('/applications', requireOpen, submitLimiter, express.json({ limit: '
       }
 
       db.prepare(`INSERT INTO application_history (application_id, action, to_status, detail) VALUES (?, 'olusturuldu', 'yeni', ?)`)
-        .run(appId, `Online başvuru alındı (${docRows.length} belge${sigRow ? ', imza' : ''})`);
+        .run(appId, `Online başvuru alındı (${docRows.length} belge)`);
 
       return { applicationNo, createdAt: nowIso, appId };
     })();

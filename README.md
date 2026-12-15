@@ -2,7 +2,7 @@
 
 Lojistik Meslekleri Projesi (Ağır Vasıta Şoförlüğü) için PDF ön başvuru formunun web sürümü ve başvuruların yönetildiği admin paneli.
 
-- **Başvuru formu:** `/basvuru` – 7 adım + son kontrol, anlık doğrulama, taslak saklama, dosya yükleme, dijital imza (çizerek veya yazarak), işlem kaydı, başvuru PDF'i
+- **Başvuru formu:** `/basvuru` – 7 adım + son kontrol, anlık doğrulama, taslak saklama, dosya yükleme, işlem kaydı, başvuru PDF'i
 - **Admin paneli:** `/admin` – Online Başvurular: liste, arama, durum/tarih filtresi, detay, belgeler, durum yönetimi, iç notlar, geçmiş
 - **KVKK aydınlatma metni:** `/kvkk`
 
@@ -97,7 +97,7 @@ data/  storage/           veritabanı ve yüklenen belgeler (git dışı)
 | Tablo | İçerik |
 |---|---|
 | `applications` | Başvuru: numara (`BRL-YYYY-NNNNN`), durum, listeleme alanları, tüm form verisi (JSON), fiyat anlık görüntüsü, KVKK onay zamanı/sürümü, IP |
-| `application_files` | Başvuruya bağlı belgeler ve imza |
+| `application_files` | Başvuruya bağlı belgeler |
 | `application_notes` | Personelin iç notları |
 | `application_history` | Oluşturma, durum değişiklikleri, notlar, belge görüntüleme/indirme kayıtları |
 | `upload_tokens` | Gönderimden önce yüklenen geçici dosyalar (24 saat sonra silinir) |
@@ -111,8 +111,7 @@ Gönderim kaydedildikten sonra sunucu, başvurunun PDF'ini üretir (`server/lib/
 
 - Formdaki bütün alanlar, seçilen hizmetler ve ödeme modeli
 - Onay kutuları ve her onayın verildiği zaman
-- Dijital imza (çizilmiş veya yazılmış), imza zamanı ve yöntemi
-- **İşlem kaydı:** formun açılması, her adımın tamamlanması, onaylar, belge yükleme, imza ve gönderim; sunucu kayıt zamanı, IP, tarayıcı bilgisi ve belge özeti (SHA-256)
+- **İşlem kaydı:** formun açılması, her adımın tamamlanması, onaylar, belge yükleme ve gönderim; sunucu kayıt zamanı, IP, tarayıcı bilgisi ve belge özeti (SHA-256)
 
 Cihazdan gelen zamanlar başvuranın cihaz saatine göredir; esas alınan zaman, sunucunun kayıt zamanıdır.
 
@@ -129,9 +128,10 @@ Cihazdan gelen zamanlar başvuranın cihaz saatine göredir; esas alınan zaman,
 
 ## PDF'e göre bilinçli farklar
 
-- **İmza:** PDF'teki "dijital veya ıslak" yerine yalnızca dijital imza (ekrana çizerek veya adını yazarak) kullanılır.
-- **Belge yükleme (isteğe bağlı):** PDF'de bulunmuyor. Onay & İmza adımına eklendi; kaldırmak için şemadaki `belgeler` satırını silmeniz yeterli.
+- **İmza:** PDF'teki imza bölümü (ad soyad, tarih, imza) kaldırıldı; başvuru, beyanlar onaylanarak online gönderilir ve gönderim zamanı kaydedilir.
+- **C5 / C6:** Schengen sorusunda "Evet" seçildiğinde açılan vize türü ve süre/yer alanları kaldırıldı.
+- **Belge yükleme (isteğe bağlı):** PDF'de bulunmuyor. Onay adımına eklendi; kaldırmak için şemadaki `belgeler` satırını silmeniz yeterli.
 - **B4 "Diğer ise belirtiniz":** PDF'de bu alan yok; B8 ve B10'daki düzene uyulsun diye eklendi.
-- **Zorunlu alanlar:** PDF'de işaretli değil. Şu alanlar zorunlu yapıldı: A1, A2 (doğum tarihi), A7, A8, A9, B4, B6, ödeme modeli, KVKK ve doğruluk beyanı, imza bölümündeki ad soyad, tarih ve imza.
+- **Zorunlu alanlar:** PDF'de işaretli değil. Şu alanlar zorunlu yapıldı: A1, A2 (doğum tarihi), A7, A8, A9, B4, B6, ödeme modeli, KVKK ve doğruluk beyanı.
 - **Gönderim:** PDF'deki "kaydedip e-posta ile gönderin" adımının yerini online gönderim aldı.
 - **KVKK aydınlatma metni** (`public/kvkk/index.html`) taslak olarak hazırlandı. **Yayından önce hukuk danışmanınızın gözden geçirmesi önerilir.** Formdaki açık rıza metni PDF'deki ile birebir aynıdır.

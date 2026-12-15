@@ -1,6 +1,6 @@
 'use strict';
 /*
- * Başvuru PDF'i: formdaki tüm bilgiler, dijital imza ve işlem kaydı (audit trail).
+ * Başvuru PDF'i: formdaki tüm bilgiler, onaylar ve işlem kaydı (audit trail).
  * Hem başvuru sahibine (gönderimden hemen sonra) hem de admin paneline aynı belge verilir.
  */
 const path = require('path');
@@ -52,11 +52,10 @@ function valueText(f, data) {
  * @param {object} p
  * @param {object} p.app      applications satırı (application_no, created_at, full_name, ip, user_agent ...)
  * @param {object} p.data     form verisi (_fiyatlar, _audit dahil)
- * @param {string|null} p.signaturePath  imza görselinin tam yolu
  * @param {Array} p.documents yüklenen belgeler [{original_name, size, mime}]
  * @returns {Promise<Buffer>}
  */
-function buildApplicationPdf({ app, data, signaturePath, documents }) {
+function buildApplicationPdf({ app, data, documents }) {
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({
       size: 'A4', margins: { top: M, bottom: M + FOOT, left: M, right: M }, bufferPages: true,
@@ -146,7 +145,6 @@ function buildApplicationPdf({ app, data, signaturePath, documents }) {
       sectionHead(i + 1, s.title);
       s.fields.forEach((f) => {
         if (f.showIf && !schema.isVisible(f, data)) return;
-        if (f.type === 'signature') return;
         if (f.type === 'files') {
           const names = (documents || []).map((d) => d.original_name);
           row('', f.label.replace(' (isteğe bağlı)', ''), names.length ? names.join('\n') : 'Belge eklenmedi');
@@ -196,30 +194,25 @@ function buildApplicationPdf({ app, data, signaturePath, documents }) {
       });
     });
 
-    /* ---------------- imza bloğu ---------------- */
-    ensure(150);
+    /* ---------------- beyan ve gönderim ---------------- */
+    ensure(110);
     doc.moveDown(0.6);
     const sy = doc.y;
-    doc.roundedRect(M, sy, CONTENT_W, 128, 12).lineWidth(1).strokeColor(C.line).stroke();
-    doc.fillColor(C.muted).font('R').fontSize(8).text('ADI SOYADI', M + 16, sy + 14);
-    doc.fillColor(C.ink).font('B').fontSize(11.5).text(data.imza_ad_soyad || data.ad_soyad || '', M + 16, sy + 25, { width: 170 });
-    doc.fillColor(C.muted).font('R').fontSize(8).text('TARİH', M + 16, sy + 58);
-    doc.fillColor(C.ink).font('M').fontSize(10.5).text(schema.formatDateTR(data.imza_tarihi), M + 16, sy + 69);
-    const sigEv = auditFind('imza_atildi');
-    doc.fillColor(C.muted).font('R').fontSize(8).text('İMZA', M + 200, sy + 14);
-    if (signaturePath && fs.existsSync(signaturePath)) {
-      try { doc.image(signaturePath, M + 200, sy + 26, { fit: [CONTENT_W - 216, 66], align: 'left', valign: 'center' }); } catch (_) { /* desteklenmeyen görsel */ }
-    }
-    doc.moveTo(M + 200, sy + 96).lineTo(M + CONTENT_W - 16, sy + 96).lineWidth(0.6).strokeColor('#c9ccd4').stroke();
-    doc.fillColor(C.green).font('M').fontSize(7.8).text(
-      `Dijital olarak imzalanmıştır${sigEv ? ' • ' + fmtDateTime(sigEv.t) : ''}${sigEv && sigEv.d ? ' • ' + (sigEv.d === 'type' ? 'yazılarak' : 'elle çizilerek') : ''}`,
-      M + 200, sy + 102, { width: CONTENT_W - 216 });
-    doc.y = sy + 140;
+    const sentAt = server.receivedAt || app.created_at;
+    doc.roundedRect(M, sy, CONTENT_W, 88, 12).lineWidth(1).strokeColor(C.line).stroke();
+    doc.fillColor(C.muted).font('R').fontSize(8).text('BAŞVURU SAHİBİ', M + 16, sy + 14);
+    doc.fillColor(C.ink).font('B').fontSize(11.5).text(data.ad_soyad || '', M + 16, sy + 25, { width: 220 });
+    doc.fillColor(C.muted).font('R').fontSize(8).text('GÖNDERİM ZAMANI', M + 260, sy + 14);
+    doc.fillColor(C.ink).font('M').fontSize(10.5).text(fmtDateTime(sentAt), M + 260, sy + 25, { width: CONTENT_W - 276 });
+    doc.fillColor(C.green).font('M').fontSize(8.2).text(
+      'Bu başvuru, yukarıdaki beyanlar onaylanarak başvuru sahibi tarafından online olarak gönderilmiştir.',
+      M + 16, sy + 56, { width: CONTENT_W - 32 });
+    doc.y = sy + 100;
 
     /* ---------------- işlem kaydı ---------------- */
     doc.addPage();
     doc.fillColor(C.ink).font('B').fontSize(16).text('İşlem Kaydı', M, M);
-    doc.fillColor(C.muted).font('R').fontSize(9).text('Bu başvurunun oluşturulması, onaylanması ve imzalanmasına ilişkin zaman damgalı kayıtlar.', M, doc.y + 2, { width: CONTENT_W });
+    doc.fillColor(C.muted).font('R').fontSize(9).text('Bu başvurunun doldurulması, onaylanması ve gönderilmesine ilişkin zaman damgalı kayıtlar.', M, doc.y + 2, { width: CONTENT_W });
     doc.moveDown(0.8);
 
     const metaY = doc.y;
@@ -261,7 +254,6 @@ function buildApplicationPdf({ app, data, signaturePath, documents }) {
       let what = schema.auditEvents[ev.e] || ev.e;
       if (ev.d) {
         if (ev.e === 'onay_verildi' || ev.e === 'onay_geri_alindi') what += ': ' + (consentNames[ev.d] || ev.d);
-        else if (ev.e === 'imza_atildi') what += ev.d === 'type' ? ' (ad yazılarak)' : ' (elle çizilerek)';
         else what += ': ' + ev.d;
       }
       doc.font('R').fontSize(8.2);
@@ -277,7 +269,7 @@ function buildApplicationPdf({ app, data, signaturePath, documents }) {
     ensure(60);
     doc.fillColor(C.muted).font('R').fontSize(7.6).text(
       'Cihaz kaynaklı zamanlar başvuru sahibinin cihaz saatine göre kaydedilmiştir; sunucu kayıt zamanı esastır. ' +
-      'Belge özeti (SHA-256), başvuru verilerinin ve imza görselinin gönderim anındaki parmak izidir; sonradan yapılan herhangi bir değişiklik bu değeri değiştirir. ' +
+      'Belge özeti (SHA-256), başvuru verilerinin ve yüklenen belgelerin gönderim anındaki parmak izidir; sonradan yapılan herhangi bir değişiklik bu değeri değiştirir. ' +
       'Bu belge 6698 sayılı KVKK kapsamında kişisel veri içerir.',
       M, doc.y, { width: CONTENT_W, align: 'justify' });
 
@@ -301,15 +293,11 @@ function buildApplicationPdf({ app, data, signaturePath, documents }) {
 /** Veritabanındaki bir başvurunun PDF'ini üretir. */
 function pdfForApplicationId(id) {
   const db = require('../db');
-  const files = require('./files');
   const app = db.prepare('SELECT * FROM applications WHERE id = ?').get(Number(id));
   if (!app) throw new Error('Başvuru bulunamadı');
   const data = JSON.parse(app.data_json);
   const rows = db.prepare('SELECT * FROM application_files WHERE application_id = ? ORDER BY id').all(app.id);
-  const sig = rows.find((r) => r.field_key === 'imza');
-  let signaturePath = null;
-  if (sig && /^image\/(png|jpeg)$/.test(sig.mime)) { try { signaturePath = files.resolveStored(sig.stored_path); } catch (_) { /* */ } }
-  return buildApplicationPdf({ app, data, signaturePath, documents: rows.filter((r) => r.field_key === 'belgeler') });
+  return buildApplicationPdf({ app, data, documents: rows.filter((r) => r.field_key === 'belgeler') });
 }
 
 module.exports = { buildApplicationPdf, pdfForApplicationId };

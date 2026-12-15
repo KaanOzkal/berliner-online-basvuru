@@ -298,37 +298,6 @@ body { background: radial-gradient(1200px 600px at 50% -200px, #fff 0%, var(--bg
 .file-item.done .f-bar { display: none; }
 .file-item .f-actions { display: flex; gap: 6px; }
 
-/* imza */
-.sig-tabs { display: inline-flex; padding: 3px; border-radius: 999px; background: var(--field); margin-bottom: 8px; }
-.sig-tabs button { border: 0; background: transparent; height: 30px; padding: 0 12px; border-radius: 999px; font-size: 12.5px; font-weight: 650; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; transition: all .25s var(--ease); }
-.sig-tabs button .ico { width: 14px; height: 14px; }
-.sig-tabs button.on { background: #fff; color: var(--text); box-shadow: var(--shadow-sm); }
-.sig-pad { position: relative; height: 120px; border-radius: var(--radius); background: var(--field); border: 1.5px solid transparent; overflow: hidden; transition: border-color .2s, background .2s; touch-action: none; }
-.sig-pad:hover { background: var(--field-hover); }
-.sig-pad.active { background: #fff; border-color: var(--red); box-shadow: var(--ring); }
-.sig-pad canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; }
-.sig-pad .sig-ph { position: absolute; inset: 0; display: grid; place-items: center; color: #a5a9b4; font-size: 13px; pointer-events: none; transition: opacity .2s; }
-.sig-pad .sig-line { position: absolute; left: 16px; right: 16px; bottom: 28px; border-bottom: 1px dashed #c9ccd4; pointer-events: none; }
-.sig-pad.has-ink .sig-ph { opacity: 0; }
-.sig-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 6px; min-height: 28px; font-size: 12px; color: var(--muted); }
-.sig-foot .st { display: inline-flex; align-items: center; gap: 5px; }
-.sig-foot .st .ico { width: 14px; height: 14px; }
-.sig-foot .st.ok { color: var(--green); }
-.sig-upload .drop { padding: 14px; gap: 12px; }
-.sig-upload .drop .d-ico { width: 40px; height: 40px; }
-.sig-upload .drop .d-txt b { font-size: 13px; }
-.sig-preview { position: relative; height: 120px; border-radius: var(--radius); background: #fff; border: 1px solid var(--line); display: grid; place-items: center; overflow: hidden; }
-.sig-preview img { max-height: 100%; object-fit: contain; }
-.field.invalid .sig-pad { border-color: var(--red); }
-
-/* yazılı imza */
-@font-face { font-family: 'BrlScript'; font-style: normal; font-weight: 700; font-display: swap; src: url('/assets/fonts/dancing-script-latin-ext-700-normal.woff2') format('woff2'); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1E00-1E9F, U+20A0-20C0, U+2C60-2C7F, U+A720-A7FF; }
-@font-face { font-family: 'BrlScript'; font-style: normal; font-weight: 700; font-display: swap; src: url('/assets/fonts/dancing-script-latin-700-normal.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212; }
-.sig-typed { background: #fff; border-color: var(--line); cursor: default; }
-.sig-typed canvas { cursor: default; }
-.sig-type-row { display: flex; gap: 8px; margin-top: 8px; }
-.sig-type-input { flex: 1; min-width: 0; height: 36px; padding: 0 12px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--field); font-size: 14px; outline: 0; transition: border-color .2s, box-shadow .2s, background .2s; }
-.sig-type-input:focus { border-color: var(--red); box-shadow: var(--ring); background: #fff; }
 .pdf-box { margin: 22px 0 0; animation: rise .6s 1.2s var(--ease) both; }
 .pdf-box .btn { --h: 52px; padding: 0 26px; }
 .pdf-note { margin: 10px auto 0; max-width: 440px; font-size: 12.5px; color: var(--muted); }

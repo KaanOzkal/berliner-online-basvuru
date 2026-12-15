@@ -8,7 +8,7 @@
  * Alan türleri:
  *   text | textarea | date | tel | email | number | radio | checkbox
  *   services (fiyatlı çoklu seçim) | payment (ödeme modeli tablosu)
- *   consent (onay kutusu) | signature (imza: çizim veya fotoğraf) | files (belge yükleme)
+ *   consent (onay kutusu) | files (belge yükleme)
  *
  * showIf: { field: 'anahtar', equals: 'deger' }  veya  { field: 'anahtar', includes: 'deger' }
  *   Koşul sağlanmazsa alan gizlenir ve sunucu değeri yok sayar.
@@ -128,9 +128,7 @@
           { key: 'akraba_var_mi', code: 'C2', label: 'Almanya’da akrabanız / arkadaşınız var mı?', type: 'radio', col: 'half', options: EVET_HAYIR },
           { key: 'akraba_nerede', code: 'C2', label: 'Varsa nerede?', type: 'text', col: 'half', icon: 'map', max: 200, showIf: { field: 'akraba_var_mi', equals: 'evet' } },
           { key: 'yasam_yeri', code: 'C3', label: 'Almanya’da nerede yaşamak istersiniz ve neden?', hint: 'NRW, Hamburg, Aşağı Saksonya, Hessen, Baden-Württemberg, Berlin', type: 'textarea', col: 'full', rows: 2, max: 1000 },
-          { key: 'schengen', code: 'C4', label: 'Almanya / Schengen’e gittiniz mi?', type: 'radio', col: 'third', options: EVET_HAYIR },
-          { key: 'vize_turu', code: 'C5', label: 'Evet ise vize türü', type: 'text', col: 'third', icon: 'stamp', max: 120, showIf: { field: 'schengen', equals: 'evet' } },
-          { key: 'schengen_sure_yer', code: 'C6', label: 'Ne kadar süre ve nerede?', type: 'text', col: 'third', icon: 'clock', max: 200, showIf: { field: 'schengen', equals: 'evet' } },
+          { key: 'schengen', code: 'C4', label: 'Almanya / Schengen’e gittiniz mi?', type: 'radio', col: 'full', options: EVET_HAYIR },
           { key: 'yabancilar_dairesi', code: 'C7', label: 'Yabancılar Dairesi ile sorun yaşadınız mı?', type: 'radio', col: 'half', options: EVET_HAYIR },
           { key: 'yabancilar_aciklama', code: 'C7', label: 'Evet ise açıklayınız', type: 'text', col: 'half', icon: 'info', max: 500, showIf: { field: 'yabancilar_dairesi', equals: 'evet' } },
           { key: 'hazirlik', code: 'C8', label: 'Almanya’daki yaşam için kendinizi nasıl hazırladınız?', hint: 'Almanca seviyeniz, araştırmalarınız vb.', type: 'textarea', col: 'full', rows: 3, max: 2000 },
@@ -190,9 +188,9 @@
       /* ---------------------------------------------------------------- 7 */
       {
         id: 'onay',
-        title: 'Onay & İmza',
-        subtitle: 'Beyanları onaylayın ve formu imzalayın',
-        icon: 'signature',
+        title: 'Onay',
+        subtitle: 'Beyanları onaylayın ve başvurunuzu tamamlayın',
+        icon: 'shield',
         fields: [
           { key: 'kvkk_acik_riza', code: '', type: 'consent', required: true, col: 'full', tone: 'highlight', link: 'kvkk',
             label: 'KVKK Açık Rıza Beyanı: 6698 sayılı Kişisel Verilerin Korunması Kanunu kapsamında, kişisel verilerimin ve iletişim bilgilerimin BERLINER ve paydaşları tarafından yasadaki esaslar çerçevesinde toplanmasına, kaydedilmesine, işlenmesine, saklanmasına ve Almanya’daki şirketler ve paydaşlar ile ticari amaçla paylaşılmasına peşinen izin verdiğimi kabul, beyan ve taahhüt ederim.',
@@ -203,10 +201,7 @@
           { key: 'sozlesme_ornegi', code: '', type: 'consent', col: 'full',
             label: 'Yaptığım tercihler ve verdiğim bilgiler dikkate alınarak tarafıma sözleşme örneği göndermenizi rica ederim.' },
           // PDF'de belge yükleme alanı yoktur. İsteğe bağlı olarak eklendi; kaldırmak için bu satırı silin.
-          { key: 'belgeler', code: '', label: 'Belgeleriniz (isteğe bağlı)', hint: 'Pasaport, sürücü belgesi, SRC / Kod 95 vb. JPG, PNG, WEBP, HEIC veya PDF • en fazla 5 dosya, dosya başı 10 MB', type: 'files', col: 'full', maxFiles: 5 },
-          { key: 'imza_ad_soyad', code: '', label: 'Adı Soyadı', type: 'text', required: true, col: 'third', icon: 'user', max: 120, prefillFrom: 'ad_soyad', mustMatch: 'ad_soyad' },
-          { key: 'imza_tarihi', code: '', label: 'Tarih', hint: 'GG.AA.YYYY', type: 'date', required: true, col: 'third', icon: 'calendar', defaultToday: true },
-          { key: 'imza', code: '', label: 'İmza', hint: 'dijital imza', type: 'signature', required: true, col: 'third' }
+          { key: 'belgeler', code: '', label: 'Belgeleriniz (isteğe bağlı)', hint: 'Pasaport, sürücü belgesi, SRC / Kod 95 vb. JPG, PNG, WEBP, HEIC veya PDF • en fazla 5 dosya, dosya başı 10 MB', type: 'files', col: 'full', maxFiles: 5 }
         ]
       }
     ],
@@ -228,8 +223,6 @@
       onay_geri_alindi: 'Onay geri alındı',
       belge_yuklendi: 'Belge yüklendi',
       belge_kaldirildi: 'Belge kaldırıldı',
-      imza_atildi: 'Belge imzalandı',
-      imza_silindi: 'İmza silindi',
       son_kontrol: 'Son kontrol ekranı görüntülendi',
       gonder_tiklandi: 'Başvuruyu Gönder butonuna basıldı',
       sunucu_alindi: 'Başvuru sunucuya ulaştı ve kaydedildi',
