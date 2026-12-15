@@ -8,7 +8,7 @@ Lojistik Meslekleri Projesi (Ağır Vasıta Şoförlüğü) için PDF ön başvu
 
 ## Teknolojiler
 
-Node.js 20+ · Express 5 · SQLite (better-sqlite3) · Derleme adımı olmayan HTML/CSS/JavaScript. Ek bir veritabanı sunucusu gerekmez.
+Node.js 22.13+ · Express 5 · SQLite (Node.js'in yerleşik `node:sqlite` modülü; yoksa better-sqlite3) · Derleme adımı olmayan HTML/CSS/JavaScript. Ek bir veritabanı sunucusu gerekmez.
 
 ## Kurulum
 
@@ -39,6 +39,25 @@ npm test
 ```
 
 Uçtan uca API testleri geçici bir veritabanıyla çalışır: dosya güvenliği, doğrulama, mükerrer gönderim, admin yetkisi, durum/not/belge işlemleri.
+
+## cPanel hostingde kurulum (ör. Atak Domain, SSH gerekmez)
+
+1. cPanel → **Subdomains** (Alt Alan Adları): `basvuru.berliner.com.tr` oluşturun.
+2. cPanel → **Setup Node.js App** (Node.js Application Manager) → **Create Application**:
+   - Node.js version: **22** (22.13 veya üstü) ya da 24
+   - Application mode: Production
+   - Application root: `berliner-basvuru`
+   - Application URL: `basvuru.berliner.com.tr`
+   - Application startup file: `app.js`
+3. Ortam değişkenlerini aynı ekranda ekleyin: `NODE_ENV=production`, `TRUST_PROXY=1`, `PUBLIC_URL=https://basvuru.berliner.com.tr`, `HOME_URL=https://www.berliner.com.tr`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME`.
+4. cPanel → **File Manager**: GitHub'dan indirdiğiniz ZIP'i (Code → Download ZIP) `berliner-basvuru` klasörüne yükleyip açın. `package.json` doğrudan bu klasörde olmalı.
+5. Setup Node.js App ekranında **Run NPM Install**, ardından **Restart**.
+6. cPanel → **SSL/TLS Status** (veya Let's Encrypt): `basvuru.berliner.com.tr` için sertifika alın.
+7. `https://basvuru.berliner.com.tr` → form, `/admin` → admin paneli.
+
+Güncelleme: yeni dosyaları aynı klasöre yükleyip **Restart** edin (package.json değiştiyse önce Run NPM Install). Veriler `data/` ve `storage/` klasörlerindedir; bu klasörleri silmeyin ve düzenli yedekleyin.
+
+`berliner.com.tr` alan adının DNS'i başka bir firmadaysa, oradaki DNS yönetiminden `basvuru` için bir **A kaydı** ekleyip hostingin IP adresini yazın (ana site etkilenmez).
 
 ## Vercel'de çalıştırma
 

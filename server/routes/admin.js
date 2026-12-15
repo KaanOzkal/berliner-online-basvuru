@@ -56,7 +56,7 @@ router.get('/applications', auth.requireAdmin, (req, res) => {
     where.push(`(full_name_search LIKE @like OR email LIKE @like OR application_no LIKE @likeNo ${q.replace(/\D/g, '').length >= 3 ? 'OR phone_digits LIKE @likeDigits' : ''})`);
     params.like = `%${q.toLocaleLowerCase('tr-TR').replace(/[%_]/g, '')}%`;
     params.likeNo = `%${q.toUpperCase().replace(/[%_]/g, '')}%`;
-    params.likeDigits = `%${q.replace(/\D/g, '')}%`;
+    if (q.replace(/\D/g, '').length >= 3) params.likeDigits = `%${q.replace(/\D/g, '')}%`;
   }
   if (STATUS_VALUES.includes(status)) { where.push('status = @status'); params.status = status; }
   // Tarihler İstanbul saatine göre gün başı / gün sonu
