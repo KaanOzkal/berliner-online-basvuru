@@ -190,6 +190,57 @@ test('admin: giriş, liste, detay, durum, not, belge', async () => {
   assert.strictEqual(after.status, 401);
 });
 
+test('tahmini meslek ve işveren ataması', async () => {
+  const login = await fetch(base + '/api/admin/login', { method: 'POST', headers: { 'content-type': 'application/json', 'x-requested-with': 'fetch' }, body: JSON.stringify({ email: 'admin@test.com', password: 'TestSifre12345' }) });
+  const H = { cookie: login.headers.get('set-cookie').split(';')[0], 'x-requested-with': 'fetch', 'content-type': 'application/json' };
+  const get = async (u) => (await fetch(base + u, { headers: H })).json();
+  const send = (m, u, b) => fetch(base + u, { method: m, headers: H, body: b === undefined ? undefined : JSON.stringify(b) });
+
+  // CE + Diğer ehliyet → yalnızca TIR şoförü
+  assert.strictEqual(db.prepare('SELECT professions FROM applications WHERE id = ?').get(appId).professions, ',tir,');
+  assert.strictEqual((await get('/api/admin/applications?profession=tir')).total, 1);
+  assert.strictEqual((await get('/api/admin/applications?profession=otobus')).total, 0);
+  const listed = (await get('/api/admin/applications')).items[0];
+  assert.deepStrictEqual(listed.professions, ['tir']);
+
+  // İşveren oluştur
+  assert.strictEqual((await send('POST', '/api/admin/employers', { name: '' })).status, 400);
+  const cr = await send('POST', '/api/admin/employers', { name: 'Müller Logistik GmbH', city: 'Köln', email: 'hr@mueller.de', positions: 'CE şoför' });
+  assert.strictEqual(cr.status, 201);
+  const empId = (await cr.json()).id;
+
+  // Onaylanmamış aday atanamaz
+  const st = db.prepare('SELECT status FROM applications WHERE id = ?').get(appId).status;
+  assert.notStrictEqual(st, 'onaylandi');
+  assert.strictEqual((await send('PUT', `/api/admin/applications/${appId}/employer`, { employer_id: empId })).status, 400);
+
+  // Onayla → ata
+  assert.strictEqual((await send('PATCH', `/api/admin/applications/${appId}/status`, { status: 'onaylandi' })).status, 200);
+  assert.strictEqual((await get('/api/admin/employers')).unassignedApproved, 1);
+  assert.strictEqual((await send('PUT', `/api/admin/applications/${appId}/employer`, { employer_id: empId })).status, 200);
+  assert.strictEqual((await get(`/api/admin/applications?employer=${empId}`)).total, 1);
+  assert.strictEqual((await get('/api/admin/applications?employer=none')).total, 0);
+  const ed = await get(`/api/admin/employers/${empId}`);
+  assert.strictEqual(ed.candidates.length, 1);
+  assert.strictEqual((await get('/api/admin/employers')).items[0].candidate_count, 1);
+  const det = await get(`/api/admin/applications/${appId}`);
+  assert.strictEqual(det.employer.name, 'Müller Logistik GmbH');
+  assert.ok(det.history.find((h) => h.action === 'isverene_atandi'));
+
+  // Onay kalkınca atama da kalkar
+  assert.strictEqual((await send('PATCH', `/api/admin/applications/${appId}/status`, { status: 'eksik_bilgi' })).status, 200);
+  assert.strictEqual(db.prepare('SELECT employer_id FROM applications WHERE id = ?').get(appId).employer_id, null);
+  assert.ok((await get(`/api/admin/applications/${appId}`)).history.find((h) => h.action === 'isveren_kaldirildi'));
+
+  // Silme: atanmış adayların ataması kaldırılır
+  await send('PATCH', `/api/admin/applications/${appId}/status`, { status: 'onaylandi' });
+  await send('PUT', `/api/admin/applications/${appId}/employer`, { employer_id: empId });
+  const del = await send('DELETE', `/api/admin/employers/${empId}`);
+  assert.strictEqual((await del.json()).unassigned, 1);
+  assert.strictEqual(db.prepare('SELECT employer_id FROM applications WHERE id = ?').get(appId).employer_id, null);
+  assert.strictEqual((await fetch(base + '/api/admin/employers')).status, 401);
+});
+
 test('yüklenen dosyalar public URL ile erişilemez', async () => {
   const row = db.prepare('SELECT stored_path FROM application_files LIMIT 1').get();
   for (const p of ['/storage/' + row.stored_path, '/' + row.stored_path, '/assets/../storage/' + row.stored_path]) {

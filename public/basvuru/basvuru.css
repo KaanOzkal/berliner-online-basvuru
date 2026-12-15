@@ -164,6 +164,8 @@ body { background: radial-gradient(1200px 600px at 50% -200px, #fff 0%, var(--bg
 .field.shake .control, .field.shake .chips, .field.shake .consent { animation: shake .45s; }
 @keyframes errIn { from { opacity: 0; transform: translateY(-4px); } }
 @keyframes shake { 20% { transform: translateX(-6px); } 40% { transform: translateX(5px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(2px); } }
+.prof-hint { display: flex; align-items: center; gap: 8px; margin: 10px 0 0; padding: 9px 12px; border-radius: 10px; background: var(--blue-50); color: #1e40af; font-size: 13px; animation: fieldAppear .35s var(--ease) both; }
+.prof-hint .ico { width: 16px; height: 16px; flex: none; }
 .counter { margin: 5px 2px 0; text-align: right; font-size: 11.5px; color: var(--muted-2); font-variant-numeric: tabular-nums; }
 
 /* seçim çipleri (radio / checkbox) */

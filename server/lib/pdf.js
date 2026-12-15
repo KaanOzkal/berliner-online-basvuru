@@ -191,6 +191,10 @@ function buildApplicationPdf({ app, data, documents }) {
           return;
         }
         row(f.code, f.label, valueText(f, data), (f.key === 'adli_sicil' || f.key === 'yabancilar_dairesi') && data[f.key] === 'evet' ? { color: C.red } : {});
+        if (f.key === 'ehliyet_siniflari') {
+          const pr = schema.estimateProfessions(data.ehliyet_siniflari).map((v) => schema.professionLabel(v));
+          if (pr.length) row('', 'Tahmini meslek (ehliyete göre)', pr.join(', '));
+        }
       });
     });
 

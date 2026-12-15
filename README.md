@@ -3,7 +3,9 @@
 Lojistik Meslekleri Projesi (Ağır Vasıta Şoförlüğü) için PDF ön başvuru formunun web sürümü ve başvuruların yönetildiği admin paneli.
 
 - **Başvuru formu:** `/basvuru` – 7 adım + son kontrol, anlık doğrulama, taslak saklama, dosya yükleme, işlem kaydı, başvuru PDF'i
-- **Admin paneli:** `/admin` – Online Başvurular: liste, arama, durum/tarih filtresi, detay, belgeler, durum yönetimi, iç notlar, geçmiş
+- **Admin paneli:** `/admin` – Online Başvurular: liste, arama, durum / tarih / tahmini meslek / işveren filtresi, detay, belgeler, durum yönetimi, iç notlar, geçmiş
+- **İşverenler:** `/admin#/isverenler` – firma kayıtları; durumu *Onaylandı* olan adaylar işverene atanır (onay kalkarsa atama da kalkar, geçmişe yazılır)
+- **Tahmini meslek:** seçilen ehliyete göre (CE → TIR şoförü, C → Kamyon şoförü, D/DE → Otobüs şoförü); eşleşme `shared/form-schema.js` içindeki `professions` listesinden değiştirilebilir
 - **KVKK aydınlatma metni:** `/kvkk`
 
 ## Teknolojiler
@@ -101,6 +103,7 @@ data/  storage/           veritabanı ve yüklenen belgeler (git dışı)
 | `application_notes` | Personelin iç notları |
 | `application_history` | Oluşturma, durum değişiklikleri, notlar, belge görüntüleme/indirme kayıtları |
 | `upload_tokens` | Gönderimden önce yüklenen geçici dosyalar (24 saat sonra silinir) |
+| `employers` | İşverenler (firma, şehir, yetkili, iletişim, aranan pozisyonlar, notlar); `applications.employer_id` ile adaylara bağlanır |
 | `admin_users`, `admin_sessions` | Admin hesapları ve oturumları |
 
 Form alanı eklemek veya değiştirmek için yalnızca `shared/form-schema.js` dosyasını düzenleyin. Veriler JSON olarak saklandığı için veritabanı değişikliği gerekmez.

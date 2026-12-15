@@ -1,8 +1,8 @@
 'use strict';
 /*
  * SQLite bağlantısı.
- * Öncelik Node.js'in yerleşik veritabanıdır (node:sqlite, Node 22.13+): sunucuda derleme gerektirmez,
- * bu yüzden SSH'siz cPanel hostinglerde de çalışır. Yerleşik modül yoksa better-sqlite3 kullanılır.
+ * Node.js'in yerleşik veritabanı kullanılır (node:sqlite, Node 22.13+): sunucuda derleme gerektirmez,
+ * bu yüzden SSH'siz cPanel hostinglerde de çalışır. İsterseniz better-sqlite3'ü elle kurup SQLITE_DRIVER=better-sqlite3 ile kullanabilirsiniz.
  * Uygulamanın geri kalanı iki durumda da aynı arayüzü (prepare / exec / pragma / transaction) kullanır.
  */
 

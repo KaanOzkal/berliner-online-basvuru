@@ -181,11 +181,12 @@ router.post('/applications', requireOpen, submitLimiter, express.json({ limit: '
       const payload = { ...data, _fiyatlar: snapshot, _audit: { client: clientAudit, server: serverAudit } };
       const info = db.prepare(`
         INSERT INTO applications (application_no, full_name, full_name_search, phone, phone_digits, email, birth_date, payment_model,
-          data_json, schema_version, idempotency_key, kvkk_consent_at, kvkk_version, ip, user_agent, created_at, updated_at)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+          data_json, schema_version, idempotency_key, kvkk_consent_at, kvkk_version, ip, user_agent, created_at, updated_at, professions)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
         applicationNo, data.ad_soyad, data.ad_soyad.toLocaleLowerCase('tr-TR'), data.telefon, phoneDigits, data.eposta,
         data.dogum_tarihi || null, data.odeme_modeli || null, JSON.stringify(payload), schema.version, idem,
-        nowIso, schema.kvkkVersion, req.ip, String(req.get('user-agent') || '').slice(0, 300), nowIso, nowIso
+        nowIso, schema.kvkkVersion, req.ip, String(req.get('user-agent') || '').slice(0, 300), nowIso, nowIso,
+        db.professionsToColumn(schema.estimateProfessions(data.ehliyet_siniflari))
       );
       const appId = info.lastInsertRowid;
 

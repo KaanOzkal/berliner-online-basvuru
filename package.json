@@ -23,8 +23,5 @@
   "private": true,
   "engines": {
     "node": ">=22.13"
-  },
-  "optionalDependencies": {
-    "better-sqlite3": "^13.2.0"
   }
 }

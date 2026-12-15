@@ -115,6 +115,27 @@ const migrations = [
     created_at      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
   );
   CREATE INDEX idx_hist_app ON application_history(application_id);
+  `,
+  // v2: tahmini meslek + işverenler
+  `
+
+  CREATE TABLE employers (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    name          TEXT NOT NULL,
+    city          TEXT,
+    contact_name  TEXT,
+    phone         TEXT,
+    email         TEXT,
+    positions     TEXT,
+    notes         TEXT,
+    created_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+    updated_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+  );
+
+  ALTER TABLE applications ADD COLUMN professions TEXT;
+  ALTER TABLE applications ADD COLUMN employer_id INTEGER REFERENCES employers(id) ON DELETE SET NULL;
+  ALTER TABLE applications ADD COLUMN employer_assigned_at TEXT;
+  CREATE INDEX idx_app_employer ON applications(employer_id);
   `
 ];
 
@@ -128,5 +149,23 @@ function migrate() {
   }
 }
 migrate();
+
+// Tahmini meslek sütunu boş olan eski kayıtları doldur
+(function backfillProfessions() {
+  const schema = require('../shared/form-schema');
+  const rows = db.prepare('SELECT id, data_json FROM applications WHERE professions IS NULL').all();
+  if (!rows.length) return;
+  const upd = db.prepare('UPDATE applications SET professions = ? WHERE id = ?');
+  db.transaction(() => {
+    for (const r of rows) {
+      let lic = [];
+      try { lic = JSON.parse(r.data_json).ehliyet_siniflari || []; } catch (_) { /* */ }
+      upd.run(professionsToColumn(schema.estimateProfessions(lic)), r.id);
+    }
+  })();
+})();
+
+function professionsToColumn(list) { return list.length ? ',' + list.join(',') + ',' : ','; }
+db.professionsToColumn = professionsToColumn;
 
 module.exports = db;

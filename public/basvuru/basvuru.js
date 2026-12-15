@@ -165,6 +165,7 @@
         break;
     }
     html += '<p class="err" id="' + id + '_err" hidden></p>';
+    if (f.key === 'ehliyet_siniflari') html += '<p class="prof-hint" id="profHint" hidden></p>';
     wrap.innerHTML = html;
     return wrap;
   }
@@ -270,6 +271,7 @@
           if (f.type === 'consent') logAudit(state.data[f.key] ? 'onay_verildi' : 'onay_geri_alindi', f.key);
           applyVisibility(true);
           if (f.type === 'services') updateServicesTotal();
+          if (f.key === 'ehliyet_siniflari') updateProfessionHint();
           refreshStepErrorDot(state.step);
           saveDraft();
         });
@@ -309,6 +311,14 @@
       if (vis && wasHidden && animate) { w.classList.remove('appear'); void w.offsetWidth; w.classList.add('appear'); }
       if (!vis) clearFieldState(f);
     });
+  }
+
+  function updateProfessionHint() {
+    var el = $('#profHint');
+    if (!el) return;
+    var list = S.estimateProfessions(state.data.ehliyet_siniflari);
+    el.hidden = !list.length;
+    el.innerHTML = list.length ? I.svg('briefcase') + '<span>Ehliyetinize göre tahmini meslek: <b>' + list.map(function (v) { return esc(S.professionLabel(v)); }).join(', ') + '</b></span>' : '';
   }
 
   function updateServicesTotal() {
@@ -836,6 +846,7 @@
     });
     applyVisibility(false);
     updateServicesTotal();
+    updateProfessionHint();
     renderDocs();
   }
 

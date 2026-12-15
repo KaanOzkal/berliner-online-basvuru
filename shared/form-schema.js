@@ -206,6 +206,13 @@
       }
     ],
 
+    // Ehliyet sınıfına göre tahmini meslek (B4). Admin panelinde sütun ve filtre olarak kullanılır.
+    professions: [
+      { value: 'tir', label: 'TIR Şoförü', de: 'Berufskraftfahrer CE', licenses: ['CE'] },
+      { value: 'kamyon', label: 'Kamyon Şoförü', de: 'Lkw-Fahrer C', licenses: ['C'] },
+      { value: 'otobus', label: 'Otobüs Şoförü', de: 'Busfahrer D', licenses: ['D', 'DE'] }
+    ],
+
     statuses: [
       { value: 'yeni', label: 'Yeni Başvuru', color: 'blue' },
       { value: 'inceleniyor', label: 'İnceleniyor', color: 'amber' },
@@ -258,6 +265,17 @@
     if (!field.options) return value;
     for (var i = 0; i < field.options.length; i++) if (field.options[i].value === value) return field.options[i].label;
     return value;
+  };
+  /** Seçilen ehliyet sınıflarından tahmini meslek(ler)i döndürür: ['tir', 'kamyon', ...] */
+  schema.estimateProfessions = function (licenses) {
+    var l = Array.isArray(licenses) ? licenses : [];
+    return schema.professions.filter(function (p) {
+      return p.licenses.some(function (x) { return l.indexOf(x) !== -1; });
+    }).map(function (p) { return p.value; });
+  };
+  schema.professionLabel = function (v) {
+    for (var i = 0; i < schema.professions.length; i++) if (schema.professions[i].value === v) return schema.professions[i].label;
+    return v;
   };
   schema.statusLabel = function (v) {
     for (var i = 0; i < schema.statuses.length; i++) if (schema.statuses[i].value === v) return schema.statuses[i].label;
