@@ -134,6 +134,7 @@ a:hover { text-decoration: underline; }
 .badge-orange { background: var(--orange-50); color: var(--orange); }
 .badge-green { background: var(--green-50); color: var(--green); }
 .badge-red { background: var(--red-50); color: var(--red); }
+.badge-purple { background: #f1eafe; color: #7c3aed; }
 
 /* ---------- bildirim (toast) ---------- */
 .toast-wrap { position: fixed; z-index: 1000; left: 50%; bottom: 24px; transform: translateX(-50%); display: grid; gap: 10px; width: min(460px, calc(100vw - 32px)); pointer-events: none; }

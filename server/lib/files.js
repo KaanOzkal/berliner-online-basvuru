@@ -24,7 +24,13 @@ function sniff(buf) {
     if (['heic', 'heix', 'hevc', 'hevx', 'heim', 'heis', 'mif1', 'msf1', 'heif'].includes(brand)) {
       return { mime: 'image/heic', ext: 'heic', image: true };
     }
+    if (brand === 'qt  ') return { mime: 'video/quicktime', ext: 'mov', video: true };
+    if (/^3g/.test(brand)) return { mime: 'video/3gpp', ext: '3gp', video: true };
+    if (['isom', 'iso2', 'iso4', 'iso5', 'iso6', 'mp41', 'mp42', 'avc1', 'M4V ', 'M4VP', 'mmp4', 'MSNV', 'dash', 'f4v '].includes(brand)) {
+      return { mime: 'video/mp4', ext: 'mp4', video: true };
+    }
   }
+  if (buf[0] === 0x1a && buf[1] === 0x45 && buf[2] === 0xdf && buf[3] === 0xa3) return { mime: 'video/webm', ext: 'webm', video: true };
   return null;
 }
 
@@ -42,6 +48,18 @@ function safeOriginalName(name) {
   const base = path.basename(String(name || 'dosya')).normalize('NFC');
   const cleaned = base.replace(/[\u0000-\u001f\u007f<>:"/\\|?*]+/g, '_').slice(0, 150);
   return cleaned || 'dosya';
+}
+
+/** Diskteki dosyanın ilk baytlarını okur (tür tespiti için). */
+function readHead(file, n) {
+  const fd = fs.openSync(file, 'r');
+  try { const b = Buffer.alloc(n); const r = fs.readSync(fd, b, 0, n, 0); return b.subarray(0, r); } finally { fs.closeSync(fd); }
+}
+function sha256File(file) {
+  return new Promise((resolve, reject) => {
+    const h = crypto.createHash('sha256');
+    fs.createReadStream(file).on('data', (c) => h.update(c)).on('end', () => resolve(h.digest('hex'))).on('error', reject);
+  });
 }
 
 function writeTemp(buf) {
@@ -71,4 +89,4 @@ function safeUnlink(p) {
   try { fs.unlinkSync(p); } catch (_) { /* yok say */ }
 }
 
-module.exports = { sniff, pdfLooksDangerous, sha256, safeOriginalName, writeTemp, moveToApplication, resolveStored, safeUnlink, TEMP_DIR, APP_DIR };
+module.exports = { sniff, pdfLooksDangerous, sha256, sha256File, readHead, safeOriginalName, writeTemp, moveToApplication, resolveStored, safeUnlink, TEMP_DIR, APP_DIR };

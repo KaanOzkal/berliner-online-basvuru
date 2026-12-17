@@ -17,7 +17,7 @@
 
   var state = {
     data: {},
-    files: { belgeler: [] },
+    files: {},
     step: 0,
     maxStep: 0,
     idem: uid(),
@@ -68,9 +68,10 @@
   /* ------------------------------------------------------------ taslak */
   var saveDraft = debounce(function () {
     try {
-      var files = {
-        belgeler: state.files.belgeler.filter(function (f) { return f.status === 'done'; }).map(function (f) { return { token: f.token, name: f.name, size: f.size, mime: f.mime, at: f.at }; })
-      };
+      var files = {};
+      Object.keys(state.files).forEach(function (k) {
+        files[k] = state.files[k].filter(function (f) { return f.status === 'done'; }).map(function (f) { return { token: f.token, name: f.name, size: f.size, mime: f.mime, at: f.at }; });
+      });
       localStorage.setItem(DRAFT_KEY, JSON.stringify({ v: S.version, data: state.data, files: files, step: state.step, maxStep: state.maxStep, idem: state.idem, startedAt: state.startedAt, audit: state.audit, savedAt: Date.now() }));
       var a = $('#autosave');
       a.classList.add('saving'); setTimeout(function () { a.classList.remove('saving'); }, 600);
@@ -89,7 +90,10 @@
       state.maxStep = Math.min(Math.max(d.maxStep || 0, state.step), REVIEW);
       var fresh = function (f) { return f && f.at && Date.now() - f.at < DRAFT_FILE_TTL_MS; };
       if (d.files) {
-        state.files.belgeler = (d.files.belgeler || []).filter(fresh).map(function (f) { return { id: uid(), token: f.token, name: f.name, size: f.size, mime: f.mime, at: f.at, status: 'done', progress: 100 }; });
+        Object.keys(d.files).forEach(function (k) {
+          if (!S.field(k) || !Array.isArray(d.files[k])) return;
+          state.files[k] = d.files[k].filter(fresh).map(function (f) { return { id: uid(), key: k, token: f.token, name: f.name, size: f.size, mime: f.mime, at: f.at, status: 'done', progress: 100 }; });
+        });
       }
       return Object.keys(state.data).length > 0;
     } catch (_) { return false; }
@@ -161,7 +165,10 @@
           (f.link === 'kvkk' ? ' <a href="/kvkk" target="_blank" rel="noopener" data-kvkk>Aydınlatma Metni’ni oku</a>' : '') + '</span></label>';
         break;
       case 'files':
-        html = '<p class="f-lbl"><span>' + esc(f.label) + '</span></p>' + dropZone(f, false) + '<ul class="file-list" id="' + id + '_list"></ul>';
+        html = '<p class="f-lbl"><span>' + esc(f.label) + '</span></p>' + dropZone(f) + '<ul class="file-list" id="' + id + '_list"></ul>';
+        break;
+      case 'notice':
+        html = '<div class="notice notice-' + (f.tone || 'info') + '">' + I.svg(f.tone === 'warning' ? 'alert' : 'info') + '<div><b>' + esc(f.title || '') + '</b><p>' + esc(f.text || '') + '</p></div></div>';
         break;
     }
     html += '<p class="err" id="' + id + '_err" hidden></p>';
@@ -192,15 +199,16 @@
       cell(3) +
       '<div class="pr total"><span class="ml">Genel toplam</span><span class="val">' + euro(o.total) + '</span></div></label>';
   }
-  function dropZone(f, imagesOnly) {
-    var accept = imagesOnly ? S.upload.acceptImages : S.upload.accept;
+  function dropZone(f) {
+    var video = f.kind === 'video';
+    var accept = video ? S.upload.acceptVideo : S.upload.accept;
     return '<div class="drop" data-drop="' + f.key + '">' +
-      '<div class="d-ico">' + I.svg('upload') + '</div>' +
-      '<div class="d-txt"><b>' + (imagesOnly ? 'Görsel yükleyin' : 'Dosyaları buraya sürükleyin') + '</b><small>' + esc(imagesOnly ? 'JPG, PNG, WEBP veya HEIC • en fazla 10 MB' : (f.hint || '')) + '</small></div>' +
-      '<div class="d-btns"><button type="button" class="btn btn-sm btn-dark" data-pick>' + I.svg('file') + 'Dosya seç</button>' +
-      '<button type="button" class="btn btn-sm btn-ghost cam-btn" data-cam>' + I.svg('camera') + 'Fotoğraf çek</button></div>' +
-      '<input type="file" hidden data-input accept="' + accept + '"' + (imagesOnly ? '' : ' multiple') + '>' +
-      '<input type="file" hidden data-camera accept="image/*" capture="environment">' +
+      '<div class="d-ico">' + I.svg(video ? 'video' : 'upload') + '</div>' +
+      '<div class="d-txt"><b>' + (video ? 'Videoyu buraya sürükleyin' : 'Dosyaları buraya sürükleyin') + '</b><small>' + esc(f.hint || '') + '</small></div>' +
+      '<div class="d-btns"><button type="button" class="btn btn-sm btn-dark" data-pick>' + I.svg('file') + (video ? 'Video seç' : 'Dosya seç') + '</button>' +
+      '<button type="button" class="btn btn-sm btn-ghost cam-btn" data-cam>' + I.svg(video ? 'video' : 'camera') + (video ? 'Video çek' : 'Fotoğraf çek') + '</button></div>' +
+      '<input type="file" hidden data-input accept="' + accept + '"' + ((f.maxFiles || 5) > 1 ? ' multiple' : '') + '>' +
+      '<input type="file" hidden data-camera accept="' + (video ? 'video/*' : 'image/*') + '" capture="environment">' +
       '</div>';
   }
 
@@ -515,14 +523,19 @@
   }
 
   var OK_EXT = /\.(jpe?g|png|webp|heic|heif|pdf)$/i;
-  var OK_IMG = /\.(jpe?g|png|webp|heic|heif)$/i;
-  function precheck(file, imagesOnly) {
-    if (file.size > MAX_BYTES) return '“' + file.name + '” 10 MB sınırını aşıyor.';
+  var OK_VID = /\.(mp4|mov|m4v|webm|3gp)$/i;
+  function isVideoField(key) { var f = S.field(key); return !!(f && f.kind === 'video'); }
+  function precheck(file, key) {
+    var video = isVideoField(key);
+    var max = video ? S.upload.videoMaxBytes : MAX_BYTES;
+    if (file.size > max) return '“' + file.name + '” ' + Math.round(max / 1048576) + ' MB sınırını aşıyor.';
     if (!file.size) return '“' + file.name + '” boş görünüyor.';
-    var okType = imagesOnly ? (OK_IMG.test(file.name) || /^image\//.test(file.type)) : (OK_EXT.test(file.name) || /^image\/|application\/pdf/.test(file.type));
-    if (!okType) return '“' + file.name + '” desteklenmeyen bir dosya türü. ' + (imagesOnly ? 'Görsel yükleyin.' : 'JPG, PNG, WEBP, HEIC veya PDF yükleyin.');
+    var okType = video ? (OK_VID.test(file.name) || /^video\//.test(file.type)) : (OK_EXT.test(file.name) || /^image\/|application\/pdf/.test(file.type));
+    if (!okType) return '“' + file.name + '” desteklenmeyen bir dosya türü. ' + (video ? 'MP4, MOV, WEBM veya 3GP video yükleyin.' : 'JPG, PNG, WEBP, HEIC veya PDF yükleyin.');
     return null;
   }
+  function fileList(key) { if (!state.files[key]) state.files[key] = []; return state.files[key]; }
+  function fileKeys() { return S.allFields().filter(function (f) { return f.type === 'files'; }).map(function (f) { return f.key; }); }
 
   function bindDrop(zone) {
     var key = zone.getAttribute('data-drop');
@@ -530,9 +543,7 @@
     var cam = $('[data-camera]', zone);
     $('[data-pick]', zone).addEventListener('click', function () { input.click(); });
     $('[data-cam]', zone).addEventListener('click', function () { cam.click(); });
-    function take(list) {
-      addDocs(Array.prototype.slice.call(list));
-    }
+    function take(list) { addDocs(key, Array.prototype.slice.call(list)); }
     input.addEventListener('change', function () { take(input.files); input.value = ''; });
     cam.addEventListener('change', function () { take(cam.files); cam.value = ''; });
     ['dragenter', 'dragover'].forEach(function (ev) { zone.addEventListener(ev, function (e) { e.preventDefault(); zone.classList.add('over'); }); });
@@ -541,63 +552,69 @@
   }
 
   var replaceTarget = null;
-  function addDocs(list) {
-    var f = S.field('belgeler');
-    var room = (f.maxFiles || 5) - state.files.belgeler.length + (replaceTarget ? 1 : 0);
-    if (list.length > room) { toast('En fazla ' + f.maxFiles + ' dosya yükleyebilirsiniz.', 'err'); list = list.slice(0, Math.max(0, room)); }
+  function addDocs(key, list) {
+    var f = S.field(key);
+    var items = fileList(key);
+    var max = f.maxFiles || 5;
+    var room = max - items.length + (replaceTarget ? 1 : 0);
+    if (list.length > room) { toast(max === 1 ? 'Bu alana yalnızca 1 dosya yükleyebilirsiniz. Değiştirmek için mevcut dosyanın yanındaki “Değiştir”e basın.' : 'En fazla ' + max + ' dosya yükleyebilirsiniz.', 'err'); list = list.slice(0, Math.max(0, room)); }
     list.forEach(function (file) {
-      var err = precheck(file, false);
+      var err = precheck(file, key);
       if (err) { toast(err, 'err'); return; }
-      var item = { id: uid(), name: file.name, size: file.size, mime: file.type, status: 'uploading', progress: 0, file: file };
+      var item = { id: uid(), key: key, name: file.name, size: file.size, mime: file.type, status: 'uploading', progress: 0, file: file };
       if (/^image\/(jpeg|png|webp)/.test(file.type)) item.preview = URL.createObjectURL(file);
       if (replaceTarget) {
-        var idx = state.files.belgeler.findIndex(function (x) { return x.id === replaceTarget; });
-        if (idx !== -1) state.files.belgeler.splice(idx, 1, item); else state.files.belgeler.push(item);
+        var idx = items.findIndex(function (x) { return x.id === replaceTarget; });
+        if (idx !== -1) items.splice(idx, 1, item); else items.push(item);
         replaceTarget = null;
-      } else state.files.belgeler.push(item);
+      } else items.push(item);
       startDocUpload(item);
     });
     replaceTarget = null;
-    renderDocs();
+    renderDocs(key);
   }
   function startDocUpload(item) {
     item.status = 'uploading'; item.progress = 0;
-    uploadFile(item.file, 'belgeler', function (p) { item.progress = p; updateDocItem(item); })
-      .then(function (r) { item.status = 'done'; item.token = r.token; item.progress = 100; item.at = Date.now(); item.name = r.name; logAudit('belge_yuklendi', r.name); updateDocItem(item); afterDocsChange(); })
-      .catch(function (e) { item.status = 'error'; item.error = e.message; updateDocItem(item); afterDocsChange(); });
+    uploadFile(item.file, item.key, function (p) { item.progress = p; updateDocItem(item); })
+      .then(function (r) { item.status = 'done'; item.token = r.token; item.progress = 100; item.at = Date.now(); item.name = r.name; logAudit('belge_yuklendi', r.name); updateDocItem(item); afterDocsChange(item.key); })
+      .catch(function (e) { item.status = 'error'; item.error = e.message; updateDocItem(item); afterDocsChange(item.key); });
   }
-  function afterDocsChange() {
-    var f = S.field('belgeler');
-    if (state.touched.belgeler || $('.field[data-key="belgeler"]').classList.contains('invalid')) showFieldState(f);
-    refreshStepErrorDot(STEPS.length - 1);
+  function afterDocsChange(key) {
+    var f = S.field(key);
+    var w = $('.field[data-key="' + key + '"]');
+    if (state.touched[key] || (w && w.classList.contains('invalid'))) showFieldState(f);
+    refreshStepErrorDot(state.step);
     saveDraft();
   }
-  function renderDocs() {
-    var ul = $('#f_belgeler_list');
+  function renderDocs(key) {
+    if (!key) { fileKeys().forEach(renderDocs); return; }
+    var ul = $('#f_' + key + '_list');
     if (!ul) return;
-    var ids = state.files.belgeler.map(function (x) { return x.id; });
+    var items = fileList(key);
+    var ids = items.map(function (x) { return x.id; });
     $$('.file-item', ul).forEach(function (li) { if (ids.indexOf(li.getAttribute('data-id')) === -1) li.remove(); });
-    state.files.belgeler.forEach(function (item, k) {
+    items.forEach(function (item, k) {
       var li = $('.file-item[data-id="' + item.id + '"]', ul);
       if (!li) {
+        var ico = item.preview ? '<img alt="" src="' + item.preview + '">' : I.svg(/^video\//.test(item.mime || '') || OK_VID.test(item.name) ? 'video' : /pdf/i.test(item.mime || item.name) ? 'file' : 'image');
         li = h('<li class="file-item" data-id="' + item.id + '">' +
-          '<div class="f-ico">' + (item.preview ? '<img alt="" src="' + item.preview + '">' : I.svg(/pdf/i.test(item.mime || item.name) ? 'file' : 'image')) + '</div>' +
+          '<div class="f-ico">' + ico + '</div>' +
           '<div class="f-meta"><div class="f-name"></div><div class="f-sub"></div><div class="f-bar"><i></i></div></div>' +
           '<div class="f-actions"><button type="button" class="btn btn-xs btn-soft" data-act="replace" title="Değiştir">' + I.svg('refresh') + '<span class="sr-only">Değiştir</span></button>' +
           '<button type="button" class="btn btn-xs btn-soft" data-act="remove" title="Kaldır">' + I.svg('trash') + '<span class="sr-only">Kaldır</span></button></div></li>');
         li.addEventListener('click', function (e) {
           var b = e.target.closest('[data-act]'); if (!b) return;
-          var it = state.files.belgeler.find(function (x) { return x.id === item.id; });
+          var it = fileList(key).find(function (x) { return x.id === item.id; });
           if (!it) return;
           if (b.getAttribute('data-act') === 'remove') {
             li.classList.add('removing');
             if (it.status === 'done') logAudit('belge_kaldirildi', it.name);
-            setTimeout(function () { state.files.belgeler = state.files.belgeler.filter(function (x) { return x.id !== item.id; }); if (it.preview) URL.revokeObjectURL(it.preview); renderDocs(); afterDocsChange(); }, 260);
+            setTimeout(function () { state.files[key] = fileList(key).filter(function (x) { return x.id !== item.id; }); if (it.preview) URL.revokeObjectURL(it.preview); renderDocs(key); afterDocsChange(key); }, 260);
           } else if (b.getAttribute('data-act') === 'retry') {
             startDocUpload(it);
           } else {
             replaceTarget = item.id;
-            $('[data-drop="belgeler"] [data-input]').click();
+            $('[data-drop="' + key + '"] [data-input]').click();
           }
         });
         var after = ul.children[k];
@@ -642,8 +659,8 @@
         return o ? esc(o.label + ' (' + o.sub + ') — Türkiye’de ' + euro(o.turkey) + ', Almanya’da ' + (o.amounts[3] ? euro(o.amounts[3]) + ' (' + o.germanyNote + ')' : 'ödeme yok') + ' • Genel toplam ' + euro(o.total)) : '';
       }
       case 'files': {
-        var items = state.files.belgeler.filter(function (x) { return x.status === 'done'; });
-        return items.length ? items.map(function (x) { return '📎 ' + esc(x.name); }).join('\n') : 'Belge eklenmedi';
+        var items = fileList(f.key).filter(function (x) { return x.status === 'done'; });
+        return items.length ? items.map(function (x) { return '📎 ' + esc(x.name); }).join('\n') : (f.kind === 'video' ? 'Video eklenmedi' : 'Belge eklenmedi');
       }
       default: return isEmpty(v) ? '' : esc(v);
     }
@@ -661,7 +678,7 @@
         (bad.length ? '<span class="warn">' + I.svg('alert') + bad.length + ' eksik</span>' : '') +
         '<button type="button" class="btn btn-xs btn-ghost" data-edit="' + i + '">' + I.svg('pen') + 'Düzenle</button></div><dl class="rv-list">';
       s.fields.forEach(function (f) {
-        if (!S.isVisible(f, state.data)) return;
+        if (!S.isVisible(f, state.data) || f.type === 'notice') return;
         var label = f.type === 'consent' ? (f.key === 'kvkk_acik_riza' ? 'KVKK Açık Rıza Beyanı' : f.key === 'dogruluk_beyani' ? 'Doğruluk beyanı' : 'Sözleşme örneği talebi') : f.label;
         var val = displayValue(f);
         var err = fieldError(f);
@@ -725,13 +742,20 @@
     var payload = {
       audit: state.audit,
       idempotencyKey: state.idem,
+      attribution: attribution ? { source: attribution.source, campaign: attribution.campaign, referrer: attribution.referrer } : null,
       startedAt: state.startedAt,
       website: $('#hp').value,
       turnstileToken: turnstileToken,
       data: state.data,
-      files: {
-        belgeler: state.files.belgeler.filter(function (x) { return x.status === 'done'; }).map(function (x) { return x.token; })
-      }
+      files: (function () {
+        var out = {};
+        fileKeys().forEach(function (k) {
+          var f = S.field(k);
+          if (!S.isVisible(f, state.data)) return;
+          out[k] = fileList(k).filter(function (x) { return x.status === 'done'; }).map(function (x) { return x.token; });
+        });
+        return out;
+      })()
     };
 
     state.submitting = true;
@@ -757,12 +781,11 @@
       if (res.status === 422 && res.body.fields) {
         state.serverErrors = res.body.fields;
         Object.keys(res.body.fields).forEach(function (k) {
-          if (k === 'belgeler') state.files.belgeler = state.files.belgeler.filter(function (x) { return x.status !== 'done'; });
+          if (state.files[k]) { state.files[k] = state.files[k].filter(function (x) { return x.status !== 'done'; }); renderDocs(k); }
         });
         renderReview();
-        if (state.files.belgeler && res.body.fields.belgeler) renderDocs();
         // Sunucu hatalarını alan yeniden değişene kadar göster, ama dosya hataları yeniden yüklemeyle giderilir
-        delete state.serverErrors.belgeler;
+        fileKeys().forEach(function (k) { delete state.serverErrors[k]; });
         toast(res.body.error || 'Lütfen işaretli alanları kontrol edin.', 'err');
         return;
       }
@@ -850,7 +873,40 @@
     renderDocs();
   }
 
+  /* ------------------------------------------------------------ kaynak (nereden geldi) */
+  var SRC_KEY = 'brl_kaynak_v1';
+  var attribution = null;
+  function captureAttribution() {
+    var q = new URLSearchParams(location.search);
+    var rawSrc = q.get('kaynak') || q.get('utm_source') || q.get('ref') || q.get('k');
+    var rawCamp = q.get('kampanya') || q.get('utm_campaign') || q.get('c');
+    var refHost = '';
+    try { if (document.referrer) { var u = new URL(document.referrer); if (u.host !== location.host) refHost = u.hostname; } } catch (_) { /* */ }
+    var stored = null;
+    try { stored = JSON.parse(localStorage.getItem(SRC_KEY) || 'null'); } catch (_) { /* */ }
+    var fresh = null;
+    if (rawSrc) fresh = { source: S.normalizeSource(rawSrc), campaign: rawCamp ? S.slug(rawCamp, 60) : null, referrer: refHost || null };
+    else if (refHost) fresh = { source: S.sourceFromReferrer(refHost), campaign: rawCamp ? S.slug(rawCamp, 60) : null, referrer: refHost };
+    else if (!stored) fresh = { source: S.sourceFromReferrer('', navigator.userAgent), campaign: null, referrer: null };
+    // Linkle veya başka bir siteden gelindiyse o geçerli olur; yoksa ilk gelişteki kaynak korunur (30 gün)
+    if (fresh && fresh.source) { fresh.at = Date.now(); attribution = fresh; }
+    else if (stored && Date.now() - (stored.at || 0) < 30 * 864e5) attribution = stored;
+    else attribution = { source: 'direkt', campaign: null, referrer: null, at: Date.now() };
+    try { localStorage.setItem(SRC_KEY, JSON.stringify(attribution)); } catch (_) { /* */ }
+    // Formun açılması günde bir kez sayılır (kişisel veri gönderilmez)
+    try {
+      var day = new Date().toISOString().slice(0, 10), vk = 'brl_ziyaret_' + day + '_' + attribution.source + '_' + (attribution.campaign || '');
+      if (!localStorage.getItem(vk)) {
+        localStorage.setItem(vk, '1');
+        var body = JSON.stringify({ source: attribution.source, campaign: attribution.campaign, referrer: attribution.referrer });
+        if (navigator.sendBeacon) navigator.sendBeacon('/api/visit', new Blob([body], { type: 'text/plain' }));
+        else fetch('/api/visit', { method: 'POST', headers: { 'content-type': 'application/json' }, body: body, keepalive: true }).catch(function () { /* */ });
+      }
+    } catch (_) { /* */ }
+  }
+
   function init() {
+    captureAttribution();
     icons(document);
     build();
     var restored = loadDraft();

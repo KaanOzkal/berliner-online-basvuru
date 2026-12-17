@@ -1,0 +1,72 @@
+# GitHub'a her push'ta: önce testler çalışır, geçerse değişen dosyalar
+# FTP ile cPanel'deki berliner-basvuru klasörüne yüklenir ve uygulama yeniden başlatılır.
+# data/ (veritabanı) ve storage/ (yüklenen belgeler) ASLA dokunulmaz.
+#
+# Gerekli GitHub Secrets (Settings → Secrets and variables → Actions):
+#   FTP_SERVER   → lserver5.atakhosting.com
+#   FTP_USERNAME → cPanel'de oluşturulan FTP hesabı (ör. deploy@berliner.com.tr)
+#   FTP_PASSWORD → o FTP hesabının şifresi
+# FTP hesabının dizini doğrudan berliner-basvuru klasörü olmalı.
+
+name: Canlıya yükle
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: canli-yukleme
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: Testler
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
+  deploy:
+    name: cPanel'e yükle
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Yeniden başlatma işareti
+        run: mkdir -p tmp && date -u +%Y-%m-%dT%H:%M:%SZ > tmp/restart.txt
+
+      - name: FTP ile yükle
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          protocol: ftps
+          port: 21
+          server-dir: ./
+          exclude: |
+            **/.git*
+            **/.git*/**
+            **/node_modules/**
+            data/**
+            storage/**
+            tests/**
+            api/**
+            vercel.json
+            .env
+            .env.*
+
+      - name: package.json değişti mi?
+        run: |
+          if git diff --name-only HEAD~1 HEAD 2>/dev/null | grep -qx 'package.json\|package-lock.json'; then
+            echo "::warning::package.json değişti – cPanel > Setup Node.js App ekranında 'Run NPM Install' ve ardından 'Restart' yapın."
+          fi

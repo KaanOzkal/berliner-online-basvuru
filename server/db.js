@@ -136,16 +136,88 @@ const migrations = [
   ALTER TABLE applications ADD COLUMN employer_id INTEGER REFERENCES employers(id) ON DELETE SET NULL;
   ALTER TABLE applications ADD COLUMN employer_assigned_at TEXT;
   CREATE INDEX idx_app_employer ON applications(employer_id);
+  `,
+  // v3: durumlar (inceleniyor → beklemede, + litvanya) ve tecrübe kanıtı alanları.
+  // Durum listesi tablo kuralında (CHECK) olduğu için tablo yeniden kurulur; ilişkili kayıtlar korunur.
+  { foreignKeysOff: true, sql: `
+  CREATE TABLE applications_v3 (
+    id                     INTEGER PRIMARY KEY AUTOINCREMENT,
+    application_no         TEXT NOT NULL UNIQUE,
+    status                 TEXT NOT NULL DEFAULT 'yeni'
+                           CHECK (status IN ('yeni','beklemede','eksik_bilgi','litvanya','onaylandi','reddedildi')),
+    full_name              TEXT NOT NULL,
+    full_name_search       TEXT NOT NULL,
+    phone                  TEXT NOT NULL,
+    phone_digits           TEXT NOT NULL,
+    email                  TEXT NOT NULL COLLATE NOCASE,
+    birth_date             TEXT,
+    payment_model          TEXT,
+    data_json              TEXT NOT NULL,
+    schema_version         TEXT NOT NULL,
+    idempotency_key        TEXT NOT NULL UNIQUE,
+    kvkk_consent_at        TEXT NOT NULL,
+    kvkk_version           TEXT NOT NULL,
+    ip                     TEXT,
+    user_agent             TEXT,
+    created_at             TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+    updated_at             TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+    professions            TEXT,
+    employer_id            INTEGER REFERENCES employers(id) ON DELETE SET NULL,
+    employer_assigned_at   TEXT,
+    experience_flag        TEXT,          -- NULL | 'kanit_gerekli' | 'dogrulandi'
+    experience_verified_at TEXT,
+    experience_verified_by INTEGER REFERENCES admin_users(id) ON DELETE SET NULL
+  );
+  INSERT INTO applications_v3 (id, application_no, status, full_name, full_name_search, phone, phone_digits, email, birth_date, payment_model,
+    data_json, schema_version, idempotency_key, kvkk_consent_at, kvkk_version, ip, user_agent, created_at, updated_at, professions, employer_id, employer_assigned_at)
+  SELECT id, application_no, CASE status WHEN 'inceleniyor' THEN 'beklemede' ELSE status END, full_name, full_name_search, phone, phone_digits, email, birth_date, payment_model,
+    data_json, schema_version, idempotency_key, kvkk_consent_at, kvkk_version, ip, user_agent, created_at, updated_at, professions, employer_id, employer_assigned_at
+  FROM applications;
+  DROP TABLE applications;
+  ALTER TABLE applications_v3 RENAME TO applications;
+  CREATE INDEX idx_app_created ON applications(created_at);
+  CREATE INDEX idx_app_status  ON applications(status);
+  CREATE INDEX idx_app_email   ON applications(email);
+  CREATE INDEX idx_app_phone   ON applications(phone_digits);
+  CREATE INDEX idx_app_employer ON applications(employer_id);
+  CREATE INDEX idx_app_experience ON applications(experience_flag);
+  UPDATE application_history SET from_status = 'beklemede' WHERE from_status = 'inceleniyor';
+  UPDATE application_history SET to_status = 'beklemede' WHERE to_status = 'inceleniyor';
+  ` },
+  // v4: başvuru kaynağı (Instagram, WhatsApp…) ve kişisel veri içermeyen günlük form açılış sayaçları
+  `
+  ALTER TABLE applications ADD COLUMN source TEXT;
+  ALTER TABLE applications ADD COLUMN campaign TEXT;
+  ALTER TABLE applications ADD COLUMN referrer_host TEXT;
+  CREATE INDEX idx_app_source ON applications(source);
+  CREATE TABLE source_visits (
+    day      TEXT NOT NULL,
+    source   TEXT NOT NULL,
+    campaign TEXT NOT NULL DEFAULT '',
+    count    INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (day, source, campaign)
+  );
   `
 ];
 
 function migrate() {
   const current = db.pragma('user_version', { simple: true });
   for (let v = current; v < migrations.length; v++) {
-    db.transaction(() => {
-      db.exec(migrations[v]);
-      db.pragma(`user_version = ${v + 1}`);
-    })();
+    const m = typeof migrations[v] === 'string' ? { sql: migrations[v] } : migrations[v];
+    // Tablo yeniden kurulurken ilişkili kayıtların silinmemesi için yabancı anahtarlar geçici olarak kapatılır
+    if (m.foreignKeysOff) db.exec('PRAGMA foreign_keys = OFF');
+    try {
+      db.transaction(() => {
+        db.exec(m.sql);
+        if (m.foreignKeysOff) {
+          const bad = db.prepare('PRAGMA foreign_key_check').all();
+          if (bad.length) throw new Error('Veri taşıma sırasında ilişki hatası: ' + JSON.stringify(bad.slice(0, 3)));
+        }
+        db.pragma(`user_version = ${v + 1}`);
+      })();
+    } finally {
+      if (m.foreignKeysOff) db.exec('PRAGMA foreign_keys = ON');
+    }
   }
 }
 migrate();

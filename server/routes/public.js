@@ -24,6 +24,24 @@ const uploadLimiter = rateLimit({
 });
 
 /* ----------------------------------------------------------- yapılandırma */
+/* ----------------------------------------------------------- kaynak takibi */
+function cleanAttribution(a, req) {
+  a = a && typeof a === 'object' ? a : {};
+  const host = String(a.referrer || '').toLowerCase().replace(/[^a-z0-9.-]/g, '').slice(0, 100) || null;
+  const source = schema.normalizeSource(a.source) || schema.sourceFromReferrer(host, req.get('user-agent'));
+  const campaign = schema.slug(a.campaign, 60) || null;
+  return { source, campaign, host };
+}
+const visitLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 30, standardHeaders: true, legacyHeaders: false });
+// Formun açılması sayılır (kişisel veri yok: yalnızca gün + kaynak + kampanya sayacı)
+router.post('/visit', visitLimiter, express.json({ limit: '2kb', type: ['application/json', 'text/plain'] }), (req, res) => {
+  const { source, campaign } = cleanAttribution(req.body, req);
+  const day = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Istanbul' });
+  db.prepare(`INSERT INTO source_visits (day, source, campaign, count) VALUES (?, ?, ?, 1)
+              ON CONFLICT(day, source, campaign) DO UPDATE SET count = count + 1`).run(day, source, campaign || '');
+  res.status(204).end();
+});
+
 router.get('/config', (req, res) => {
   res.json({
     homeUrl: config.homeUrl,
@@ -34,12 +52,17 @@ router.get('/config', (req, res) => {
 });
 
 /* ----------------------------------------------------------- dosya yükleme */
+// Dosyalar doğrudan geçici klasöre yazılır (videolar büyük olabilir); tür ve boyut alan bazında kontrol edilir.
 const upload = multer({
-  storage: multer.memoryStorage(),
-  limits: { fileSize: config.upload.maxBytes, files: 1, fields: 5 }
+  storage: multer.diskStorage({
+    destination: files.TEMP_DIR,
+    filename: (req, file, cb) => cb(null, crypto.randomUUID() + '.bin')
+  }),
+  limits: { fileSize: schema.upload.videoMaxBytes, files: 1, fields: 5 }
 });
 
-const FILE_FIELDS = schema.allFields().filter((f) => f.type === 'files' || f.type === 'signature').map((f) => f.key);
+const FILE_FIELD_DEFS = schema.allFields().filter((f) => f.type === 'files');
+const FILE_FIELDS = FILE_FIELD_DEFS.map((f) => f.key);
 
 const CLOSED_MSG = 'Online başvuru sistemi şu anda kurulum aşamasındadır. Başvurunuz için lütfen proje@berliner.com.tr adresine yazın veya +90 312 418 70 70 numaralı telefonu arayın.';
 function requireOpen(req, res, next) {
@@ -48,30 +71,44 @@ function requireOpen(req, res, next) {
 }
 
 router.post('/uploads', requireOpen, uploadLimiter, (req, res) => {
-  upload.single('file')(req, res, (err) => {
+  upload.single('file')(req, res, async (err) => {
+    const tmp = req.file && req.file.path;
+    const fail = (code, msg) => { if (tmp) files.safeUnlink(tmp); return res.status(code).json({ error: msg }); };
     if (err) {
-      if (err.code === 'LIMIT_FILE_SIZE') return res.status(413).json({ error: 'Dosya 10 MB sınırını aşıyor.' });
-      return res.status(400).json({ error: 'Dosya yüklenemedi.' });
+      if (err.code === 'LIMIT_FILE_SIZE') return fail(413, 'Dosya çok büyük (en fazla 100 MB).');
+      return fail(400, 'Dosya yüklenemedi.');
     }
     const field = String(req.body.field || '');
-    if (!FILE_FIELDS.includes(field)) return res.status(400).json({ error: 'Geçersiz alan.' });
-    if (!req.file || !req.file.buffer || !req.file.buffer.length) return res.status(400).json({ error: 'Dosya seçilmedi.' });
+    const def = FILE_FIELD_DEFS.find((f) => f.key === field);
+    if (!def) return fail(400, 'Geçersiz alan.');
+    if (!req.file || !req.file.size) return fail(400, 'Dosya seçilmedi.');
 
-    const buf = req.file.buffer;
-    const kind = files.sniff(buf);
-    if (!kind) return res.status(415).json({ error: 'Bu dosya türü desteklenmiyor. JPG, PNG, WEBP, HEIC veya PDF yükleyin.' });
-    if (kind.mime === 'application/pdf' && files.pdfLooksDangerous(buf)) {
-      return res.status(415).json({ error: 'Bu PDF güvenlik kontrolünden geçemedi. Lütfen belgeyi yeniden kaydedip ya da fotoğrafını çekip yükleyin.' });
+    const isVideoField = def.kind === 'video';
+    const maxBytes = isVideoField ? schema.upload.videoMaxBytes : config.upload.maxBytes;
+    if (req.file.size > maxBytes) return fail(413, `Dosya ${Math.round(maxBytes / 1048576)} MB sınırını aşıyor.`);
+
+    const kind = files.sniff(files.readHead(tmp, 64));
+    if (isVideoField) {
+      if (!kind || !kind.video) return fail(415, 'Bu dosya bir video olarak tanınmadı. MP4, MOV, WEBM veya 3GP yükleyin.');
+    } else {
+      if (!kind || kind.video) return fail(415, 'Bu dosya türü desteklenmiyor. JPG, PNG, WEBP, HEIC veya PDF yükleyin.');
+      if (kind.mime === 'application/pdf' && files.pdfLooksDangerous(require('fs').readFileSync(tmp))) {
+        return fail(415, 'Bu PDF güvenlik kontrolünden geçemedi. Lütfen belgeyi yeniden kaydedip ya da fotoğrafını çekip yükleyin.');
+      }
     }
 
-    const token = crypto.randomBytes(24).toString('base64url');
-    const tempPath = files.writeTemp(buf);
-    const originalName = files.safeOriginalName(req.file.originalname);
-    db.prepare(`INSERT INTO upload_tokens (token_hash, field_key, original_name, mime, ext, size, sha256, temp_path, ip)
-                VALUES (?,?,?,?,?,?,?,?,?)`)
-      .run(hashToken(token), field, originalName, kind.mime, kind.ext, buf.length, files.sha256(buf), tempPath, req.ip);
-
-    res.status(201).json({ token, name: originalName, size: buf.length, mime: kind.mime });
+    try {
+      const token = crypto.randomBytes(24).toString('base64url');
+      const originalName = files.safeOriginalName(req.file.originalname);
+      const sha = await files.sha256File(tmp);
+      db.prepare(`INSERT INTO upload_tokens (token_hash, field_key, original_name, mime, ext, size, sha256, temp_path, ip)
+                  VALUES (?,?,?,?,?,?,?,?,?)`)
+        .run(hashToken(token), field, originalName, kind.mime, kind.ext, req.file.size, sha, tmp, req.ip);
+      res.status(201).json({ token, name: originalName, size: req.file.size, mime: kind.mime });
+    } catch (e) {
+      console.error('[upload]', e);
+      fail(500, 'Dosya kaydedilemedi. Lütfen tekrar deneyin.');
+    }
   });
 });
 
@@ -134,9 +171,13 @@ router.post('/applications', requireOpen, submitLimiter, express.json({ limit: '
 
   // Dosya alanları
   const fileInput = body.files && typeof body.files === 'object' ? body.files : {};
-  const docTokens = Array.isArray(fileInput.belgeler) ? fileInput.belgeler.map(String).slice(0, 20) : [];
-  const belgelerField = schema.field('belgeler');
-  if (belgelerField && docTokens.length > (belgelerField.maxFiles || 5)) errors.belgeler = `En fazla ${belgelerField.maxFiles} dosya yükleyebilirsiniz.`;
+  const tokensByField = {};
+  for (const f of FILE_FIELD_DEFS) {
+    // Görünmeyen (koşulu sağlanmayan) dosya alanları yok sayılır
+    const list = schema.isVisible(f, data) && Array.isArray(fileInput[f.key]) ? fileInput[f.key].map(String).slice(0, 20) : [];
+    if (list.length > (f.maxFiles || 5)) errors[f.key] = `En fazla ${f.maxFiles} dosya yükleyebilirsiniz.`;
+    tokensByField[f.key] = list;
+  }
 
   const lookup = db.prepare('SELECT * FROM upload_tokens WHERE token_hash = ?');
   const resolveToken = (t, field) => {
@@ -146,10 +187,12 @@ router.post('/applications', requireOpen, submitLimiter, express.json({ limit: '
     return row;
   };
   const docRows = [];
-  for (const t of docTokens) {
-    const row = resolveToken(t, 'belgeler');
-    if (!row) { errors.belgeler = 'Yüklediğiniz belgelerden birinin süresi dolmuş. Lütfen belgeleri yeniden yükleyin.'; break; }
-    docRows.push(row);
+  for (const [key, list] of Object.entries(tokensByField)) {
+    for (const t of list) {
+      const row = resolveToken(t, key);
+      if (!row) { errors[key] = 'Yüklediğiniz dosyalardan birinin süresi dolmuş. Lütfen yeniden yükleyin.'; break; }
+      docRows.push(row);
+    }
   }
 
   if (Object.keys(errors).length) {
@@ -170,6 +213,7 @@ router.post('/applications', requireOpen, submitLimiter, express.json({ limit: '
 
   // İşlem kaydı: cihazdaki olaylar + sunucunun kendi zaman damgası ve belge özeti
   const clientAudit = sanitizeAudit(body.audit);
+  const attribution = cleanAttribution(body.attribution, req);
   const documentHash = crypto.createHash('sha256').update(JSON.stringify({
     data, prices: snapshot, documents: docRows.map((r) => r.sha256)
   })).digest('hex');
@@ -181,12 +225,15 @@ router.post('/applications', requireOpen, submitLimiter, express.json({ limit: '
       const payload = { ...data, _fiyatlar: snapshot, _audit: { client: clientAudit, server: serverAudit } };
       const info = db.prepare(`
         INSERT INTO applications (application_no, full_name, full_name_search, phone, phone_digits, email, birth_date, payment_model,
-          data_json, schema_version, idempotency_key, kvkk_consent_at, kvkk_version, ip, user_agent, created_at, updated_at, professions)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+          data_json, schema_version, idempotency_key, kvkk_consent_at, kvkk_version, ip, user_agent, created_at, updated_at, professions, experience_flag,
+          source, campaign, referrer_host)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
         applicationNo, data.ad_soyad, data.ad_soyad.toLocaleLowerCase('tr-TR'), data.telefon, phoneDigits, data.eposta,
         data.dogum_tarihi || null, data.odeme_modeli || null, JSON.stringify(payload), schema.version, idem,
         nowIso, schema.kvkkVersion, req.ip, String(req.get('user-agent') || '').slice(0, 300), nowIso, nowIso,
-        db.professionsToColumn(schema.estimateProfessions(data.ehliyet_siniflari))
+        db.professionsToColumn(schema.estimateProfessions(data.ehliyet_siniflari)),
+        schema.experienceCheck(data).needsProof ? 'kanit_gerekli' : null,
+        attribution.source, attribution.campaign, attribution.host
       );
       const appId = info.lastInsertRowid;
 

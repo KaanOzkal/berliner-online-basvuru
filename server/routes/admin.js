@@ -62,6 +62,12 @@ router.get('/applications', auth.requireAdmin, (req, res) => {
   const profession = String(req.query.profession || '');
   if (profession === 'none') where.push("(professions IS NULL OR professions = ',')");
   else if (schema.professions.some((p) => p.value === profession)) { where.push('professions LIKE @prof'); params.prof = `%,${profession},%`; }
+  const experience = String(req.query.experience || '');
+  if (experience === 'gerekli') where.push("experience_flag = 'kanit_gerekli'");
+  else if (experience === 'dogrulandi') where.push("experience_flag = 'dogrulandi'");
+  const source = String(req.query.source || '');
+  if (source === 'bilinmiyor') where.push('source IS NULL');
+  else if (source) { where.push('source = @source'); params.source = schema.normalizeSource(source); }
   const employer = String(req.query.employer || '');
   if (employer === 'none') where.push('employer_id IS NULL');
   else if (employer === 'any') where.push('employer_id IS NOT NULL');
@@ -74,7 +80,7 @@ router.get('/applications', auth.requireAdmin, (req, res) => {
   const total = db.prepare(`SELECT COUNT(*) c FROM applications ${whereSql}`).get(params).c;
   const rows = db.prepare(`
     SELECT a.id, a.application_no, a.status, a.full_name, a.phone, a.email, a.payment_model, a.created_at, a.updated_at,
-      a.professions, a.employer_id, (SELECT e.name FROM employers e WHERE e.id = a.employer_id) AS employer_name,
+      a.professions, a.employer_id, a.experience_flag, a.source, a.campaign, (SELECT e.name FROM employers e WHERE e.id = a.employer_id) AS employer_name,
       (SELECT COUNT(*) FROM application_files f WHERE f.application_id = a.id AND f.field_key = 'belgeler') AS doc_count,
       (SELECT COUNT(*) FROM application_notes n WHERE n.application_id = a.id) AS note_count
     FROM applications a ${whereSql}
@@ -85,13 +91,37 @@ router.get('/applications', auth.requireAdmin, (req, res) => {
   res.json({ items: rows, total, page, pageSize, pages: Math.max(1, Math.ceil(total / pageSize)) });
 });
 
+/* ----------------------------------------------------------- kaynak raporu */
+router.get('/sources', auth.requireAdmin, (req, res) => {
+  const from = String(req.query.from || ''), to = String(req.query.to || '');
+  const okFrom = /^\d{4}-\d{2}-\d{2}$/.test(from), okTo = /^\d{4}-\d{2}-\d{2}$/.test(to);
+  const aw = [], ap = {}, vw = [], vp = {};
+  if (okFrom) { aw.push('created_at >= @from'); ap.from = new Date(from + 'T00:00:00+03:00').toISOString(); vw.push('day >= @from'); vp.from = from; }
+  if (okTo) { aw.push('created_at <= @to'); ap.to = new Date(to + 'T23:59:59.999+03:00').toISOString(); vw.push('day <= @to'); vp.to = to; }
+  const apps = db.prepare(`SELECT COALESCE(source, 'bilinmiyor') AS source, COUNT(*) AS applications,
+      SUM(CASE WHEN status IN ('onaylandi','litvanya') THEN 1 ELSE 0 END) AS accepted
+    FROM applications ${aw.length ? 'WHERE ' + aw.join(' AND ') : ''} GROUP BY 1`).all(ap);
+  const visits = db.prepare(`SELECT source, SUM(count) AS visits FROM source_visits ${vw.length ? 'WHERE ' + vw.join(' AND ') : ''} GROUP BY source`).all(vp);
+  const camps = db.prepare(`SELECT source, campaign, COUNT(*) AS applications FROM applications
+    ${['campaign IS NOT NULL'].concat(aw).length ? 'WHERE ' + ['campaign IS NOT NULL'].concat(aw).join(' AND ') : ''} GROUP BY source, campaign ORDER BY applications DESC LIMIT 20`).all(ap);
+  const map = new Map();
+  apps.forEach((r) => map.set(r.source, { source: r.source, applications: r.applications, accepted: r.accepted || 0, visits: 0 }));
+  visits.forEach((r) => {
+    const m = map.get(r.source) || { source: r.source, applications: 0, accepted: 0, visits: 0 };
+    m.visits = r.visits; map.set(r.source, m);
+  });
+  const items = [...map.values()].sort((a, b) => b.applications - a.applications || b.visits - a.visits);
+  res.json({ items, campaigns: camps, totals: items.reduce((t, r) => ({ applications: t.applications + r.applications, visits: t.visits + r.visits }), { applications: 0, visits: 0 }) });
+});
+
 router.get('/stats', auth.requireAdmin, (req, res) => {
   const rows = db.prepare('SELECT status, COUNT(*) c FROM applications GROUP BY status').all();
   const counts = Object.fromEntries(STATUS_VALUES.map((s) => [s, 0]));
   rows.forEach((r) => { counts[r.status] = r.c; });
   const today = new Date(new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Istanbul' }) + 'T00:00:00+03:00').toISOString();
   const todayCount = db.prepare('SELECT COUNT(*) c FROM applications WHERE created_at >= ?').get(today).c;
-  res.json({ counts, total: rows.reduce((a, r) => a + r.c, 0), today: todayCount });
+  const experiencePending = db.prepare("SELECT COUNT(*) c FROM applications WHERE experience_flag = 'kanit_gerekli'").get().c;
+  res.json({ counts, total: rows.reduce((a, r) => a + r.c, 0), today: todayCount, experiencePending });
 });
 
 /* ----------------------------------------------------------- detay */
@@ -113,7 +143,15 @@ router.get('/applications/:id', auth.requireAdmin, (req, res) => {
   delete app.idempotency_key;
   app.professions = String(app.professions || '').split(',').filter(Boolean);
   const employer = app.employer_id ? db.prepare('SELECT id, name, city FROM employers WHERE id = ?').get(app.employer_id) : null;
-  res.json({ application: app, data, files: fileRows, notes, history, employer });
+  const check = schema.experienceCheck(data);
+  const verifier = app.experience_verified_by ? db.prepare('SELECT name FROM admin_users WHERE id = ?').get(app.experience_verified_by) : null;
+  const claimed = schema.field('surucu_tecrubesi');
+  const experience = {
+    flag: app.experience_flag, verifiedAt: app.experience_verified_at, verifiedBy: verifier ? verifier.name : null, ...check,
+    licenseDate: data.ehliyet_verilis_tarihi || null,
+    claimedLabel: claimed && data.surucu_tecrubesi ? schema.optionLabel(claimed, data.surucu_tecrubesi) : null
+  };
+  res.json({ application: app, data, files: fileRows, notes, history, employer, experience });
 });
 
 router.patch('/applications/:id/status', auth.requireAdmin, (req, res) => {
@@ -135,6 +173,16 @@ router.patch('/applications/:id/status', auth.requireAdmin, (req, res) => {
   res.json({ ok: true, status });
 });
 
+router.post('/applications/:id/whatsapp', auth.requireAdmin, (req, res) => {
+  const app = getApp(req.params.id);
+  if (!app) return res.status(404).json({ error: 'Başvuru bulunamadı.' });
+  const template = String((req.body || {}).template || '').trim().slice(0, 80) || 'Serbest mesaj';
+  const now = new Date().toISOString();
+  db.prepare(`INSERT INTO application_history (application_id, user_id, action, detail, created_at) VALUES (?, ?, 'whatsapp_mesaji', ?, ?)`)
+    .run(app.id, req.user.id, template, now);
+  res.json({ ok: true });
+});
+
 router.post('/applications/:id/notes', auth.requireAdmin, (req, res) => {
   const app = getApp(req.params.id);
   if (!app) return res.status(404).json({ error: 'Başvuru bulunamadı.' });
@@ -149,6 +197,26 @@ router.post('/applications/:id/notes', auth.requireAdmin, (req, res) => {
     db.prepare('UPDATE applications SET updated_at = ? WHERE id = ?').run(now, app.id);
   })();
   res.status(201).json({ ok: true });
+});
+
+/* ----------------------------------------------------------- tecrübe kanıtı */
+// body: { verified: true | false }  – video / kanıt incelendikten sonra işaretlenir
+router.put('/applications/:id/experience', auth.requireAdmin, (req, res) => {
+  const app = getApp(req.params.id);
+  if (!app) return res.status(404).json({ error: 'Başvuru bulunamadı.' });
+  if (!app.experience_flag) return res.status(400).json({ error: 'Bu başvuruda tecrübe kanıtı istenmiyor.' });
+  const verified = (req.body || {}).verified === true;
+  const note = String((req.body || {}).note || '').trim().slice(0, 500);
+  const now = new Date().toISOString();
+  if (verified && app.experience_flag === 'dogrulandi') return res.status(400).json({ error: 'Kanıt zaten doğrulanmış.' });
+  if (!verified && app.experience_flag === 'kanit_gerekli') return res.status(400).json({ error: 'Kanıt zaten doğrulanmamış durumda.' });
+  db.transaction(() => {
+    db.prepare('UPDATE applications SET experience_flag = ?, experience_verified_at = ?, experience_verified_by = ?, updated_at = ? WHERE id = ?')
+      .run(verified ? 'dogrulandi' : 'kanit_gerekli', verified ? now : null, verified ? req.user.id : null, now, app.id);
+    db.prepare(`INSERT INTO application_history (application_id, user_id, action, detail, created_at) VALUES (?, ?, ?, ?, ?)`)
+      .run(app.id, req.user.id, verified ? 'tecrube_dogrulandi' : 'tecrube_dogrulama_geri_alindi', note || null, now);
+  })();
+  res.json({ ok: true, flag: verified ? 'dogrulandi' : 'kanit_gerekli' });
 });
 
 /* ----------------------------------------------------------- işverenler */
@@ -281,7 +349,6 @@ router.get('/files/:id', auth.requireAdmin, (req, res) => {
   const ascii = f.original_name.replace(/[^\x20-\x7e]/g, '_').replace(/"/g, '');
   res.set({
     'Content-Type': f.mime,
-    'Content-Length': f.size,
     'Content-Disposition': `${download ? 'attachment' : 'inline'}; filename="${ascii}"; filename*=UTF-8''${encoded}`,
     'X-Content-Type-Options': 'nosniff',
     // Chrome, sandbox içindeki PDF'leri göstermez; JavaScript içeren PDF'ler zaten yüklemede reddedilir.
@@ -291,11 +358,17 @@ router.get('/files/:id', auth.requireAdmin, (req, res) => {
     'Cache-Control': 'private, no-store'
   });
 
-  // Erişim kaydı (KVKK: kişisel verilere kimin eriştiği). Listedeki küçük önizlemeler kaydedilmez.
-  if (req.query.thumb !== '1') db.prepare(`INSERT INTO application_history (application_id, user_id, action, detail) VALUES (?, ?, ?, ?)`)
+  // Erişim kaydı (KVKK: kişisel verilere kimin eriştiği). Listedeki küçük önizlemeler ve
+  // videonun ileri sarılırken yaptığı ara istekler (Range) kaydedilmez.
+  const range = req.get('range');
+  const firstChunk = !range || /^bytes=0-/.test(range);
+  if (req.query.thumb !== '1' && firstChunk) db.prepare(`INSERT INTO application_history (application_id, user_id, action, detail) VALUES (?, ?, ?, ?)`)
     .run(f.application_id, req.user.id, download ? 'belge_indirildi' : 'belge_goruntulendi', f.original_name);
 
-  fs.createReadStream(full).pipe(res);
+  // sendFile: Range desteği (video ileri sarma) ve doğru Content-Length
+  res.sendFile(full, { cacheControl: false, lastModified: false, etag: false, dotfiles: 'allow' }, (err) => {
+    if (err && !res.headersSent) res.status(err.statusCode || 500).end();
+  });
 });
 
 module.exports = router;

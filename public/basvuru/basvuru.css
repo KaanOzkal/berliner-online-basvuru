@@ -435,3 +435,11 @@ body { background: radial-gradient(1200px 600px at 50% -200px, #fff 0%, var(--bg
 @media (hover: none) {
   .chip:hover span, .svc:hover span, .pay-card:hover { transform: none; box-shadow: none; }
 }
+
+/* Bilgi / uyarı kutusu (ör. 1 yıldan yeni ehliyet) */
+.notice { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border-radius: 14px; border: 1px solid #bfdbfe; background: var(--blue-50, #eff6ff); color: #1e3a8a; }
+.notice .ico { width: 20px; height: 20px; flex: none; margin-top: 1px; }
+.notice b { display: block; font-size: 14.5px; margin-bottom: 2px; }
+.notice p { margin: 0; font-size: 13.5px; line-height: 1.5; }
+.notice-warning { border-color: #fcd34d; background: #fffbeb; color: #78350f; }
+.notice-warning .ico { color: #d97706; }

@@ -8,9 +8,9 @@
  * Alan türleri:
  *   text | textarea | date | tel | email | number | radio | checkbox
  *   services (fiyatlı çoklu seçim) | payment (ödeme modeli tablosu)
- *   consent (onay kutusu) | files (belge yükleme)
+ *   consent (onay kutusu) | files (belge / video yükleme) | notice (yalnızca bilgi kutusu, veri tutmaz)
  *
- * showIf: { field: 'anahtar', equals: 'deger' }  veya  { field: 'anahtar', includes: 'deger' }
+ * showIf: { field: 'anahtar', equals: 'deger' } | { field, includes: 'deger' } | { field: 'tarih', withinYears: 1 }
  *   Koşul sağlanmazsa alan gizlenir ve sunucu değeri yok sayar.
  */
 (function (root, factory) {
@@ -24,7 +24,7 @@
     { value: 'hayir', label: 'Hayır' }
   ];
 
-  var KVKK_VERSION = '2026-12-v1';
+  var KVKK_VERSION = '2026-12-v2';
 
   var schema = {
     version: '1.0.0',
@@ -81,6 +81,13 @@
             { value: 'C', label: 'C' }, { value: 'CE', label: 'CE' }, { value: 'D', label: 'D' },
             { value: 'DE', label: 'DE' }, { value: 'diger', label: 'Diğer' }
           ] },
+          // Ehliyet kartındaki 4a alanı. 1 yıldan yeniyse aday "tecrübesiz olabilir" olarak işaretlenir (bkz. experienceCheck).
+          { key: 'ehliyet_verilis_tarihi', code: '4a', label: 'Sürücü Belgesi Veriliş Tarihi', hint: 'Ehliyetinizin ön yüzündeki 4a alanı', type: 'date', required: true, col: 'half', icon: 'calendar', notFuture: true },
+          { key: 'tecrube_uyari', type: 'notice', col: 'full', tone: 'warning', showIf: { field: 'ehliyet_verilis_tarihi', withinYears: 1 },
+            title: 'Ehliyetiniz 1 yıldan yeni görünüyor',
+            text: 'Sürüş tecrübenizi gösteren kısa bir video (ör. ağır vasıta kullanırken çekilmiş) talep edeceğiz. Videoyu aşağıdan şimdi yükleyebilir veya başvurudan sonra WhatsApp üzerinden gönderebilirsiniz.' },
+          { key: 'tecrube_videosu', code: '', label: 'Sürüş tecrübesi videosu (isteğe bağlı)', hint: 'MP4, MOV, WEBM veya 3GP • en fazla 1 video, 100 MB', type: 'files', col: 'full', maxFiles: 1, kind: 'video',
+            showIf: { field: 'ehliyet_verilis_tarihi', withinYears: 1 } },
           { key: 'mesleki_belgeler', code: 'B5', label: 'Mesleki Belgeler', type: 'checkbox', col: 'half', options: [
             { value: 'takograf', label: 'Takograf' }, { value: 'kod95', label: 'Kod 95 / SRC' }, { value: 'adr', label: 'ADR' }
           ] },
@@ -215,8 +222,9 @@
 
     statuses: [
       { value: 'yeni', label: 'Yeni Başvuru', color: 'blue' },
-      { value: 'inceleniyor', label: 'İnceleniyor', color: 'amber' },
+      { value: 'beklemede', label: 'Beklemede', color: 'amber' },
       { value: 'eksik_bilgi', label: 'Eksik Bilgi', color: 'orange' },
+      { value: 'litvanya', label: 'Litvanya Programına Alındı', color: 'purple' },
       { value: 'onaylandi', label: 'Onaylandı', color: 'green' },
       { value: 'reddedildi', label: 'Reddedildi', color: 'red' }
     ],
@@ -239,8 +247,13 @@
     upload: {
       maxBytes: 10 * 1024 * 1024,
       accept: '.jpg,.jpeg,.png,.webp,.heic,.heif,.pdf,image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf',
-      acceptImages: '.jpg,.jpeg,.png,.webp,.heic,.heif,image/*'
-    }
+      acceptImages: '.jpg,.jpeg,.png,.webp,.heic,.heif,image/*',
+      videoMaxBytes: 100 * 1024 * 1024,
+      acceptVideo: '.mp4,.mov,.m4v,.webm,.3gp,video/mp4,video/quicktime,video/webm,video/3gpp,video/*'
+    },
+
+    // Tecrübe kuralı: ehliyet bu kadar yıldan yeniyse kanıt (video) istenir
+    experienceMinYears: 1
   };
 
   /* ---------- yardımcılar (tarayıcı + sunucu) ---------- */
@@ -259,6 +272,7 @@
     var v = data[field.showIf.field];
     if (field.showIf.equals !== undefined) return v === field.showIf.equals;
     if (field.showIf.includes !== undefined) return Array.isArray(v) && v.indexOf(field.showIf.includes) !== -1;
+    if (field.showIf.withinYears !== undefined) return schema.isWithinYears(v, field.showIf.withinYears);
     return true;
   };
   schema.optionLabel = function (field, value) {
@@ -276,6 +290,32 @@
   schema.professionLabel = function (v) {
     for (var i = 0; i < schema.professions.length; i++) if (schema.professions[i].value === v) return schema.professions[i].label;
     return v;
+  };
+  /** Tarih (YYYY-AA-GG) bugünden geriye `years` yıl içinde mi? */
+  schema.isWithinYears = function (iso, years, now) {
+    var d = schema.parseDate(iso);
+    if (!d) return false;
+    now = now || new Date();
+    var limit = new Date(Date.UTC(now.getUTCFullYear() - years, now.getUTCMonth(), now.getUTCDate()));
+    return d > limit && d <= now;
+  };
+  var CLAIMED_MIN_YEARS = { '6ay-1yil': 0.5, '1-3': 1, '3-5': 3, '5-10': 5, '10+': 10 };
+  /**
+   * Ehliyet tarihine göre tecrübe kontrolü.
+   * needsProof: ehliyet experienceMinYears'tan yeni → video kanıtı gerekli
+   * mismatch: beyan edilen tecrübe ehliyetin yaşından fazla
+   */
+  schema.experienceCheck = function (data, now) {
+    now = now || new Date();
+    var d = schema.parseDate(data && data.ehliyet_verilis_tarihi);
+    if (!d) return { needsProof: false, mismatch: false, licenseYears: null };
+    var years = (now - d) / (365.25 * 24 * 3600 * 1000);
+    var claimed = CLAIMED_MIN_YEARS[data.surucu_tecrubesi];
+    return {
+      needsProof: schema.isWithinYears(data.ehliyet_verilis_tarihi, schema.experienceMinYears, now),
+      mismatch: claimed !== undefined && claimed > years + 0.01,
+      licenseYears: Math.max(0, Math.round(years * 10) / 10)
+    };
   };
   schema.statusLabel = function (v) {
     for (var i = 0; i < schema.statuses.length; i++) if (schema.statuses[i].value === v) return schema.statuses[i].label;
@@ -344,6 +384,10 @@
           if (now.getUTCFullYear() - d.getUTCFullYear() > 100) return 'Lütfen doğum tarihinizi kontrol edin.';
           if (now.getUTCFullYear() - d.getUTCFullYear() < 16) return 'Lütfen doğum tarihinizi kontrol edin.';
         }
+        if (field.notFuture) {
+          if (d > now) return 'Tarih bugünden sonra olamaz.';
+          if (d.getUTCFullYear() < 1950) return 'Lütfen tarihi kontrol edin.';
+        }
         if (d.getUTCFullYear() < 1900 || d.getUTCFullYear() > now.getUTCFullYear() + 30) return 'Lütfen tarihi kontrol edin.';
         return null;
       }
@@ -368,6 +412,72 @@
       default:
         return null;
     }
+  };
+
+  /* ------------------------------------------------ başvuru kaynağı (nereden geldi) */
+  schema.sources = [
+    { value: 'instagram', label: 'Instagram', color: '#d6249f' },
+    { value: 'facebook', label: 'Facebook', color: '#1877f2' },
+    { value: 'tiktok', label: 'TikTok', color: '#111827' },
+    { value: 'youtube', label: 'YouTube', color: '#ff0000' },
+    { value: 'whatsapp', label: 'WhatsApp', color: '#1fa855' },
+    { value: 'google', label: 'Google', color: '#4285f4' },
+    { value: 'web', label: 'berliner.com.tr', color: '#e30613' },
+    { value: 'linkedin', label: 'LinkedIn', color: '#0a66c2' },
+    { value: 'telegram', label: 'Telegram', color: '#229ed9' },
+    { value: 'eposta', label: 'E-posta', color: '#64748b' },
+    { value: 'sms', label: 'SMS', color: '#0ea5e9' },
+    { value: 'qr', label: 'QR / Broşür', color: '#f59e0b' },
+    { value: 'arama', label: 'Diğer arama motoru', color: '#6366f1' },
+    { value: 'diger_site', label: 'Başka bir site', color: '#94a3b8' },
+    { value: 'direkt', label: 'Direkt / bilinmiyor', color: '#cbd5e1' }
+  ];
+  var SOURCE_ALIASES = { ig: 'instagram', insta: 'instagram', fb: 'facebook', meta: 'facebook', tt: 'tiktok', yt: 'youtube',
+    wa: 'whatsapp', wp: 'whatsapp', site: 'web', website: 'web', berliner: 'web', mail: 'eposta', email: 'eposta', 'e-posta': 'eposta',
+    li: 'linkedin', tg: 'telegram', brosur: 'qr', afis: 'qr', el_ilani: 'qr', direct: 'direkt' };
+  function slug(v, max) {
+    var map = { ç: 'c', ğ: 'g', ı: 'i', i: 'i', ö: 'o', ş: 's', ü: 'u' };
+    return String(v == null ? '' : v).toLocaleLowerCase('tr-TR').replace(/[çğıiöşü]/g, function (c) { return map[c] || c; })
+      .replace(/[^a-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, max || 40);
+  }
+  schema.slug = slug;
+  /** ?kaynak=IG → 'instagram'; bilinmeyen değerler kısa bir etiket olarak korunur */
+  schema.normalizeSource = function (raw) {
+    var s = slug(raw, 40);
+    if (!s) return null;
+    return SOURCE_ALIASES[s] || s;
+  };
+  /** Yönlendiren sitenin adresine veya uygulama içi tarayıcıya göre kaynak tahmini */
+  schema.sourceFromReferrer = function (host, userAgent) {
+    var h = String(host || '').toLowerCase().replace(/^www\./, '');
+    var ua = String(userAgent || '');
+    if (h) {
+      if (/(^|\.)instagram\.com$/.test(h)) return 'instagram';
+      if (/(^|\.)(facebook\.com|fb\.com|fb\.me|messenger\.com)$/.test(h)) return 'facebook';
+      if (/(^|\.)tiktok\.com$/.test(h)) return 'tiktok';
+      if (/(^|\.)(youtube\.com|youtu\.be)$/.test(h)) return 'youtube';
+      if (/(^|\.)(whatsapp\.com|wa\.me)$/.test(h)) return 'whatsapp';
+      if (/(^|\.)(linkedin\.com|lnkd\.in)$/.test(h)) return 'linkedin';
+      if (/(^|\.)(t\.me|telegram\.org)$/.test(h)) return 'telegram';
+      if (/(^|\.)google\.[a-z.]+$/.test(h)) return 'google';
+      if (/(^|\.)(bing\.com|yandex\.[a-z.]+|duckduckgo\.com|yahoo\.com)$/.test(h)) return 'arama';
+      if (/(^|\.)berliner\.com\.tr$/.test(h)) return 'web';
+      return 'diger_site';
+    }
+    if (/Instagram/.test(ua)) return 'instagram';
+    if (/FBAN|FBAV|FB_IAB/.test(ua)) return 'facebook';
+    if (/musical_ly|BytedanceWebview|TikTok/i.test(ua)) return 'tiktok';
+    if (/LinkedInApp/.test(ua)) return 'linkedin';
+    return 'direkt';
+  };
+  schema.sourceLabel = function (v) {
+    if (!v) return 'Bilinmiyor (eski kayıt)';
+    var s = schema.sources.find(function (x) { return x.value === v; });
+    return s ? s.label : v.charAt(0).toLocaleUpperCase('tr-TR') + v.slice(1).replace(/_/g, ' ');
+  };
+  schema.sourceColor = function (v) {
+    var s = schema.sources.find(function (x) { return x.value === v; });
+    return s ? s.color : '#94a3b8';
   };
 
   return schema;

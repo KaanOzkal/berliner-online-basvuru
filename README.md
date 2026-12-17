@@ -138,3 +138,26 @@ Cihazdan gelen zamanlar başvuranın cihaz saatine göredir; esas alınan zaman,
 - **Zorunlu alanlar:** PDF'de işaretli değil. Şu alanlar zorunlu yapıldı: A1, A2 (doğum tarihi), A7, A8, A9, B4, B6, ödeme modeli, KVKK ve doğruluk beyanı.
 - **Gönderim:** PDF'deki "kaydedip e-posta ile gönderin" adımının yerini online gönderim aldı.
 - **KVKK aydınlatma metni** (`public/kvkk/index.html`) taslak olarak hazırlandı. **Yayından önce hukuk danışmanınızın gözden geçirmesi önerilir.** Formdaki açık rıza metni PDF'deki ile birebir aynıdır.
+
+## Tecrübe kontrolü ve durumlar (v3)
+
+- **Durumlar:** Yeni Başvuru, Beklemede, Eksik Bilgi, Litvanya Programına Alındı, Onaylandı, Reddedildi. Eski "İnceleniyor" kayıtları otomatik olarak "Beklemede"ye taşınır (veritabanı göçü v3).
+- **Ehliyet veriliş tarihi (4a):** Zorunlu alan. Tarih başvuru gününden 1 yıl içindeyse formda uyarı ve isteğe bağlı video yükleme alanı (MP4/MOV/WEBM/3GP, en fazla 100 MB) açılır; başvuru "Kanıt gerekli" olarak işaretlenir.
+- **Admin:** listede "Kanıt gerekli / Tecrübe doğrulandı" etiketi ve filtresi, üstte uyarı şeridi; detayda "Tecrübe kontrolü" paneli (video oynatıcı, beyan–ehliyet tarihi uyuşmazlığı uyarısı, "tecrübe doğrulandı" butonu, geçmişe kayıt).
+
+## Otomatik yayın (GitHub Actions → cPanel FTP)
+
+`main` dalına her push'ta `.github/workflows/deploy.yml` çalışır: testler geçerse dosyalar FTP ile `berliner-basvuru` klasörüne yüklenir ve `tmp/restart.txt` ile uygulama yeniden başlatılır. `data/` ve `storage/` hiçbir zaman yüklenmez/silinmez.
+
+Kurulum (bir kez): cPanel → FTP Accounts → dizini `berliner-basvuru` olan bir hesap oluşturun; GitHub → Settings → Secrets and variables → Actions'a `FTP_SERVER` (lserver5.atakhosting.com), `FTP_USERNAME`, `FTP_PASSWORD` ekleyin. `package.json` değişirse cPanel'de bir kez "Run NPM Install" + "Restart" gerekir.
+
+## WhatsApp
+
+Başvuru detayında hazır şablonlu (başvuru alındı, tecrübe videosu, eksik belge, beklemede, Litvanya, onay, form linki) WhatsApp mesajı paneli vardır; mesaj düzenlenip `wa.me` ile açılır, gönderim personel tarafından WhatsApp'ta yapılır ve geçmişe kaydedilir.
+
+## Kaynak takibi (başvurular nereden geliyor?)
+
+- Her kanal için ayrı link paylaşın: `https://basvuru.berliner.com.tr/?kaynak=instagram&kampanya=ocak_reklami`. Admin panelindeki **Takip linki oluştur** butonu bu linki hazırlar.
+- Linkte etiket yoksa kaynak, yönlendiren siteden (Instagram, Facebook, Google, berliner.com.tr…) veya uygulama içi tarayıcıdan tahmin edilir; hiçbiri yoksa "Direkt" yazılır. Kaynak 30 gün hatırlanır.
+- Form açılışları kişisel veri içermeyen günlük sayaçlarla tutulur (`source_visits`), böylece kaynak başına dönüşüm oranı görülür.
+- Panelde kaynak tablosu (açılış / başvuru / dönüşüm / kabul), kampanya listesi, kaynak filtresi ve her başvuruda kaynak etiketi vardır.

@@ -145,8 +145,9 @@ function buildApplicationPdf({ app, data, documents }) {
       sectionHead(i + 1, s.title);
       s.fields.forEach((f) => {
         if (f.showIf && !schema.isVisible(f, data)) return;
+        if (f.type === 'notice') return;
         if (f.type === 'files') {
-          const names = (documents || []).map((d) => d.original_name);
+          const names = (documents || []).filter((d) => d.field_key === f.key).map((d) => d.original_name);
           row('', f.label.replace(' (isteğe bağlı)', ''), names.length ? names.join('\n') : 'Belge eklenmedi');
           return;
         }
@@ -191,6 +192,10 @@ function buildApplicationPdf({ app, data, documents }) {
           return;
         }
         row(f.code, f.label, valueText(f, data), (f.key === 'adli_sicil' || f.key === 'yabancilar_dairesi') && data[f.key] === 'evet' ? { color: C.red } : {});
+        if (f.key === 'ehliyet_verilis_tarihi') {
+          const ex = schema.experienceCheck(data, new Date(app.created_at));
+          if (ex.needsProof) row('', 'Tecrübe kontrolü', 'Ehliyet 1 yıldan yeni – sürüş tecrübesi kanıtı (video) istenecek', { color: C.red });
+        }
         if (f.key === 'ehliyet_siniflari') {
           const pr = schema.estimateProfessions(data.ehliyet_siniflari).map((v) => schema.professionLabel(v));
           if (pr.length) row('', 'Tahmini meslek (ehliyete göre)', pr.join(', '));
@@ -301,7 +306,7 @@ function pdfForApplicationId(id) {
   if (!app) throw new Error('Başvuru bulunamadı');
   const data = JSON.parse(app.data_json);
   const rows = db.prepare('SELECT * FROM application_files WHERE application_id = ? ORDER BY id').all(app.id);
-  return buildApplicationPdf({ app, data, documents: rows.filter((r) => r.field_key === 'belgeler') });
+  return buildApplicationPdf({ app, data, documents: rows.filter((r) => r.field_key !== 'imza') });
 }
 
 module.exports = { buildApplicationPdf, pdfForApplicationId };

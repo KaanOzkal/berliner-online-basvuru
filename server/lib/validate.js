@@ -1,7 +1,7 @@
 'use strict';
 const schema = require('../../shared/form-schema');
 
-const FILE_TYPES = ['files', 'signature'];
+const FILE_TYPES = ['files', 'signature', 'notice']; // veri tutmayan / ayrı işlenen alanlar
 
 function cleanString(v, max) {
   if (v === undefined || v === null) return '';

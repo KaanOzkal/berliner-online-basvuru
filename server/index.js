@@ -45,7 +45,11 @@ const staticOpts = { maxAge: config.isProd ? '7d' : 0, index: 'index.html', exte
 app.use('/shared', express.static(path.join(config.root, 'shared'), { maxAge: config.isProd ? '1h' : 0 }));
 app.use('/assets', express.static(path.join(pub, 'assets'), { maxAge: config.isProd ? '30d' : 0, immutable: config.isProd }));
 
-app.get('/', (req, res) => res.redirect('/basvuru'));
+app.get('/', (req, res) => {
+  // ?kaynak=instagram gibi parametreler yönlendirmede kaybolmasın
+  const q = req.originalUrl.indexOf('?');
+  res.redirect('/basvuru/' + (q === -1 ? '' : req.originalUrl.slice(q)));
+});
 app.use('/basvuru', express.static(path.join(pub, 'basvuru'), staticOpts));
 app.use('/kvkk', express.static(path.join(pub, 'kvkk'), staticOpts));
 // Admin arayüzü (HTML/JS) herkese açıktır ama içinde veri yoktur; bütün veriler yetkili API'den gelir.
