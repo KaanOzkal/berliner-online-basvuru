@@ -10,6 +10,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'brl-test-'));
 process.env.DB_FILE = path.join(tmp, 'test.db');
 process.env.STORAGE_DIR = path.join(tmp, 'storage');
 process.env.MIN_FILL_SECONDS = '0';
+process.env.SUBMIT_RATE_LIMIT = '100';
 
 const app = require('../server/index');
 const db = require('../server/db');
@@ -339,6 +340,31 @@ test('kaynak takibi: ziyaret sayacı, başvuru kaynağı, rapor ve filtre', asyn
   // Kök adres yönlendirmesi parametreyi korur
   const red = await fetch(base + '/?kaynak=instagram&kampanya=x', { redirect: 'manual' });
   assert.strictEqual(red.headers.get('location'), '/basvuru/?kaynak=instagram&kampanya=x');
+});
+
+test('eski (önbellekteki) form sayfasından gelen gönderim ehliyet tarihi olmadan da kabul edilir', async () => {
+  const d = { ...validData(), telefon: '0533 222 11 00', eposta: 'eskiform@ornek.com' };
+  delete d.ehliyet_verilis_tarihi;
+  const post = (b) => fetch(base + '/api/applications', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) });
+  // Yeni form (clientVersion gönderir) → alan zorunlu
+  const r1 = await post({ idempotencyKey: 'llllllllllllllllllll1', startedAt: Date.now() - 60000, clientVersion: 4, data: d, files: {} });
+  assert.strictEqual(r1.status, 422);
+  // Eski form → kabul
+  const r2 = await post({ idempotencyKey: 'mmmmmmmmmmmmmmmmmmmm1', startedAt: Date.now() - 60000, data: d, files: {} });
+  assert.strictEqual(r2.status, 201, JSON.stringify(await r2.json()));
+});
+
+test('HTML önbelleğe alınmaz, CSS/JS adresleri sürüm etiketlidir', async () => {
+  for (const u of ['/basvuru/', '/basvuru', '/admin/', '/kvkk/']) {
+    const r = await fetch(base + u);
+    assert.strictEqual(r.status, 200, u);
+    assert.match(r.headers.get('cache-control'), /no-(cache|store)/, u);
+    const html = await r.text();
+    assert.match(html, /\/shared\/form-schema\.js\?v=[0-9a-f]{10}"|\/assets\/css\/base\.css\?v=[0-9a-f]{10}"/, u);
+  }
+  const js = await fetch(base + '/basvuru/basvuru.js?v=x');
+  assert.strictEqual(js.status, 200);
+  assert.strictEqual((await fetch(base + '/yok-boyle-sayfa')).status, 404);
 });
 
 test('yüklenen dosyalar public URL ile erişilemez', async () => {

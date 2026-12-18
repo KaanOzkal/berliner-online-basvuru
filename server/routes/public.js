@@ -15,7 +15,7 @@ const router = express.Router();
 const hashToken = (t) => crypto.createHash('sha256').update(t).digest('hex');
 
 const submitLimiter = rateLimit({
-  windowMs: 60 * 60 * 1000, limit: 10, standardHeaders: 'draft-7', legacyHeaders: false,
+  windowMs: 60 * 60 * 1000, limit: Number(process.env.SUBMIT_RATE_LIMIT) || 10, standardHeaders: 'draft-7', legacyHeaders: false,
   message: { error: 'Çok fazla başvuru denemesi yapıldı. Lütfen bir süre sonra tekrar deneyin.' }
 });
 const uploadLimiter = rateLimit({
@@ -24,6 +24,8 @@ const uploadLimiter = rateLimit({
 });
 
 /* ----------------------------------------------------------- yapılandırma */
+const LEGACY_OPTIONAL = ['ehliyet_verilis_tarihi'];
+
 /* ----------------------------------------------------------- kaynak takibi */
 function cleanAttribution(a, req) {
   a = a && typeof a === 'object' ? a : {};
@@ -167,7 +169,10 @@ router.post('/applications', requireOpen, submitLimiter, express.json({ limit: '
     return res.status(400).json({ error: 'Güvenlik doğrulaması başarısız oldu. Lütfen doğrulamayı tamamlayıp tekrar deneyin.' });
   }
 
-  const { data, errors } = validateSubmission(body.data);
+  // Güncellemeden önce açılmış (eski) form sayfalarından gelen gönderimler reddedilmesin:
+  // eski formda olmayan yeni zorunlu alanlar bu istemciler için isteğe bağlı sayılır.
+  const legacyClient = body.clientVersion == null && !('attribution' in body);
+  const { data, errors } = validateSubmission(body.data, { optional: legacyClient ? LEGACY_OPTIONAL : [] });
 
   // Dosya alanları
   const fileInput = body.files && typeof body.files === 'object' ? body.files : {};

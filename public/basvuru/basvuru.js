@@ -742,6 +742,7 @@
     var payload = {
       audit: state.audit,
       idempotencyKey: state.idem,
+      clientVersion: 4,
       attribution: attribution ? { source: attribution.source, campaign: attribution.campaign, referrer: attribution.referrer } : null,
       startedAt: state.startedAt,
       website: $('#hp').value,

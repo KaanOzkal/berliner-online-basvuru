@@ -41,22 +41,39 @@ app.use('/api', (req, res) => res.status(404).json({ error: 'Bulunamadı.' }));
 
 /* ----------------------------------------------------------- statik sayfalar */
 const pub = path.join(config.root, 'public');
-const staticOpts = { maxAge: config.isProd ? '7d' : 0, index: 'index.html', extensions: ['html'] };
-app.use('/shared', express.static(path.join(config.root, 'shared'), { maxAge: config.isProd ? '1h' : 0 }));
-app.use('/assets', express.static(path.join(pub, 'assets'), { maxAge: config.isProd ? '30d' : 0, immutable: config.isProd }));
+// HTML her zaman güncel gelir; CSS/JS adreslerine içerik etiketi (?v=…) eklenir, böylece güncellemeden
+// sonra kimse eski dosyalarla kalmaz. Etiketli dosyalar uzun süre önbelleğe alınabilir.
+const { createHtmlRenderer } = require('./lib/html');
+const html = createHtmlRenderer({
+  root: config.root,
+  cache: config.isProd,
+  routes: { '/assets': 'public/assets', '/shared': 'shared', '/basvuru': 'public/basvuru', '/admin': 'public/admin', '/kvkk': 'public/kvkk' }
+});
+const hasVersion = (req) => req && /[?&]v=/.test(req.originalUrl);
+function versionedStatic(dir) {
+  const longLived = express.static(dir, { maxAge: config.isProd ? '365d' : 0, immutable: config.isProd, index: false });
+  const shortLived = express.static(dir, { maxAge: 0, index: false });
+  return (req, res, next) => (hasVersion(req) ? longLived : shortLived)(req, res, next);
+}
+const pageRoute = (dir) => [
+  (req, res, next) => (req.path === '/' || req.path === '/index.html' ? html.send(path.join(pub, dir, 'index.html'))(req, res) : next()),
+  versionedStatic(path.join(pub, dir))
+];
+app.use('/shared', versionedStatic(path.join(config.root, 'shared')));
+app.use('/assets', versionedStatic(path.join(pub, 'assets')));
 
 app.get('/', (req, res) => {
   // ?kaynak=instagram gibi parametreler yönlendirmede kaybolmasın
   const q = req.originalUrl.indexOf('?');
   res.redirect('/basvuru/' + (q === -1 ? '' : req.originalUrl.slice(q)));
 });
-app.use('/basvuru', express.static(path.join(pub, 'basvuru'), staticOpts));
-app.use('/kvkk', express.static(path.join(pub, 'kvkk'), staticOpts));
+app.use('/basvuru', ...pageRoute('basvuru'));
+app.use('/kvkk', ...pageRoute('kvkk'));
 // Admin arayüzü (HTML/JS) herkese açıktır ama içinde veri yoktur; bütün veriler yetkili API'den gelir.
 app.use('/admin', (req, res, next) => { res.set('Cache-Control', 'no-store'); res.set('X-Robots-Tag', 'noindex, nofollow'); next(); },
-  express.static(path.join(pub, 'admin'), { ...staticOpts, maxAge: 0 }));
+  ...pageRoute('admin'));
 
-app.use((req, res) => res.status(404).sendFile(path.join(pub, '404.html')));
+app.use(html.send(path.join(pub, '404.html'), 404));
 
 // Beklenmeyen hatalar: ayrıntıyı kullanıcıya gösterme
 // eslint-disable-next-line no-unused-vars

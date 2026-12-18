@@ -14,7 +14,8 @@ function cleanString(v, max) {
  * Şemada olmayan anahtarlar atılır; gizli (koşulu sağlanmayan) alanların değerleri silinir.
  * @returns {{ data: object, errors: Object<string,string> }}
  */
-function validateSubmission(input) {
+function validateSubmission(input, opts) {
+  const optional = (opts && opts.optional) || [];
   const raw = input && typeof input === 'object' ? input : {};
   const data = {};
   const errors = {};
@@ -54,6 +55,8 @@ function validateSubmission(input) {
       data[f.key] = Array.isArray(data[f.key]) ? [] : '';
       continue;
     }
+    const empty = Array.isArray(data[f.key]) ? !data[f.key].length : data[f.key] === '' || data[f.key] === false;
+    if (empty && optional.includes(f.key)) continue;
     const err = schema.validateField(f, data[f.key], data);
     if (err) errors[f.key] = err;
   }
